@@ -117,9 +117,9 @@ final class InspectionCatalogController extends Controller
     // 全量 items + 信封（page/pageSize 只回显不切页，镜像 springboot effectivePage/effectivePageSize）
     private function renderDictList(Request $request, string $kind): JsonResponse
     {
+        // 六裁定摘 tenant——码表平台级全局共享，service 不再收 tenantId
         $items = (new CatalogService)->list(
             $kind,
-            $this->currentTenantId($request),
             $this->optionalQuery($request, 'inspectionObjectCode'),
             $this->optionalQuery($request, 'keyword')
         );
@@ -140,7 +140,7 @@ final class InspectionCatalogController extends Controller
         $body = $request->json()->all();
 
         return $this->renderCamel(
-            (new CatalogService)->create($kind, $this->currentTenantId($request), $body)
+            (new CatalogService)->create($kind, $body)
         );
     }
 
@@ -152,7 +152,6 @@ final class InspectionCatalogController extends Controller
         return $this->renderCamel(
             (new CatalogService)->update(
                 $kind,
-                $this->currentTenantId($request),
                 (string) $request->route('code'),
                 $body
             )
@@ -163,7 +162,6 @@ final class InspectionCatalogController extends Controller
     {
         (new CatalogService)->delete(
             $kind,
-            $this->currentTenantId($request),
             (string) $request->route('code')
         );
 

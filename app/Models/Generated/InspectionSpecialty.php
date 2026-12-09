@@ -52,7 +52,7 @@ class InspectionSpecialty extends Model
         'is_official' => 'bool',
         'enabled' => 'bool',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

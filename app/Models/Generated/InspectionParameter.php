@@ -36,10 +36,6 @@ class InspectionParameter extends Model
     protected $fillable = [
         'code',
         'name',
-        'raw_name',
-        'canonical_name',
-        'method_text',
-        'aliases',
         'unit',
         'source_type',
         'sort_order',
@@ -51,14 +47,10 @@ class InspectionParameter extends Model
     protected $casts = [
         'code' => 'string',
         'name' => 'string',
-        'raw_name' => 'string',
-        'canonical_name' => 'string',
-        'method_text' => 'string',
-        'aliases' => 'array',
         'unit' => 'string',
         'source_type' => 'string',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

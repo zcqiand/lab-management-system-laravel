@@ -79,8 +79,16 @@ final class InspectionDictionaryTest extends TestCase
         ]);
         $create->assertOk();
         $body = $create->json();
-        $this->assertSame($seed['specialty']->code, $body['inspectionSpecialtyCode']);
+        // 对象表无专项列——create 只校验必填、落对象行；specialty 走
+        // inspection_specialty_objects 链（未挂链 DTO 侧为 null；家族 normalize
+        // 契约 null 键不序列化——rails assert_nil 对缺键同样成立）
+        $this->assertArrayNotHasKey('inspectionSpecialtyCode', $body);
         $this->assertFalse($body['isOptionalForQualification'], '缺省 false');
+
+        $this->postJson('/api/inspection/links/specialty-object', [
+            'inspectionSpecialtyCode' => $seed['specialty']->code,
+            'inspectionObjectCode' => $code,
+        ], $this->authHeader())->assertNoContent();
 
         $list = $this->apiGet('/api/inspection/objects?inspectionSpecialtyCode='.urlencode($seed['specialty']->code));
         $list->assertOk();
@@ -105,7 +113,7 @@ final class InspectionDictionaryTest extends TestCase
     // === parameters ===
 
     #[Test]
-    public function m06_f03_parameter_create_defaults_then_update_aliases_then_delete(): void
+    public function m06_f03_parameter_create_three_keys_retired_then_delete(): void
     {
         $code = $this->uniqCode('ct-prm');
 
@@ -114,16 +122,11 @@ final class InspectionDictionaryTest extends TestCase
         ]);
         $create->assertOk();
         $body = $create->json();
-        $this->assertSame("prm {$code}", $body['rawName']);
-        $this->assertSame("prm {$code}", $body['canonicalName']);
-        $this->assertSame([], $body['aliases']);
+        // 0013 摘列后 DTO 不携带三键（rawName/canonicalName/aliases）——rails 同名用例镜像
+        $this->assertArrayNotHasKey('rawName', $body);
+        $this->assertArrayNotHasKey('canonicalName', $body);
+        $this->assertArrayNotHasKey('aliases', $body);
         $this->assertSame('official', $body['sourceType']);
-
-        $update = $this->apiPut("/api/inspection/parameters/{$code}", [
-            'aliases' => ['pH', '酸碱度'],
-        ]);
-        $update->assertOk();
-        $this->assertSame(['pH', '酸碱度'], $update->json('aliases'));
 
         $this->apiDelete("/api/inspection/parameters/{$code}")->assertNoContent();
     }

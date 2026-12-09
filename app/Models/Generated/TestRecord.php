@@ -38,13 +38,13 @@ class TestRecord extends Model
         'sample_id',
         'parameter_code',
         'standard_code',
-        'requirement_code',
         'requirement',
         'result',
         'verdict',
         'created_at',
         'updated_at',
         'tenant_id',
+        'ext',
     ];
 
     /** @var array<string, string> */
@@ -53,12 +53,12 @@ class TestRecord extends Model
         'sample_id' => 'string',
         'parameter_code' => 'string',
         'standard_code' => 'string',
-        'requirement_code' => 'string',
         'requirement' => 'string',
         'result' => 'string',
         'verdict' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
         'tenant_id' => 'string',
+        'ext' => 'array',
     ];
 }

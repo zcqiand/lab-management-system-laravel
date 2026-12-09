@@ -10,21 +10,21 @@ use App\Support\Time;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
 
-// M06.F05 计算方法 —— lab-springboot CalculationMethodService +
-// CalculationMethodMapper 1:1 镜像（rails CalculationMethod::CalculationMethodService
-// 同构移植）。平台级字典（无 tenant_id，per V012 备注）。
-// 复合主键 (inspection_object_code, inspection_parameter_code)；
-// list 双过滤 + 排序 sort_order, object, parameter。
+// M06.F05 计算方法 —— V018 三键 PK（objectCode × parameterCode ×
+// testingStandardCode），语义镜像 nextjs 形状真源（rails
+// CalculationMethod::CalculationMethodService 同构移植）：契约路径只 2 段，get/update
+// 按 testing_standard_code ASC 取族首行；delete 删整族（族空才 404）；
+// create 必填 testingStandardCode（库列 NN 且 PK 成员，R6-2 禁兜底），
+// 撞三键 400 禁 merge（R6-2）。平台级字典（无 tenant_id，per V012 备注）。
+// reportNameCode/specimenCount 已随契约摘除（migration 0011/0012 摘列）。
 final class CalculationMethodService
 {
     use UpdateFields;
 
-    // 镜像 CalculationMethodMapper.applyUpdate 的字段判定
+    // 镜像 CalculationMethodMapper.applyUpdate：PK 列（testingStandardCode）
+    // 不可经 update 改；reportNameCode/specimenCount 已退役
     private const UPDATE_FIELDS = [
-        'testingStandardCode' => ['testing_standard_code', 'truthy'],
-        'reportNameCode' => ['report_name_code', 'truthy'],
         'algorithmType' => ['algorithm_type', 'truthy'],
-        'specimenCount' => ['specimen_count', 'strict'],
         'formula' => ['formula', 'truthy'],
         'conditions' => ['conditions', 'truthy'],
         'roundingRule' => ['rounding_rule', 'truthy'],
@@ -35,17 +35,21 @@ final class CalculationMethodService
     /**
      * @return list<array<string, mixed>>
      */
-    public function list(?string $objectCode, ?string $parameterCode): array
+    public function list(?string $objectCode, ?string $parameterCode, ?string $standardCode = null): array
     {
         $query = InspectionCalculationMethod::query();
-        if ($objectCode !== null && $objectCode !== '') {
+        if ($this->present($objectCode)) {
             $query->where('inspection_object_code', $objectCode);
         }
-        if ($parameterCode !== null && $parameterCode !== '') {
+        if ($this->present($parameterCode)) {
             $query->where('inspection_parameter_code', $parameterCode);
         }
+        if ($this->present($standardCode)) {
+            $query->where('testing_standard_code', $standardCode);
+        }
 
-        return $query->orderBy('sort_order')
+        return $query->orderBy('testing_standard_code')
+            ->orderBy('sort_order')
             ->orderBy('inspection_object_code')
             ->orderBy('inspection_parameter_code')
             ->get()
@@ -58,7 +62,7 @@ final class CalculationMethodService
      */
     public function get(string $objectCode, string $parameterCode): array
     {
-        return $this->dto($this->found($objectCode, $parameterCode));
+        return $this->dto($this->firstRow($objectCode, $parameterCode));
     }
 
     /**
@@ -69,39 +73,30 @@ final class CalculationMethodService
     {
         $objectCode = $body['inspectionObjectCode'] ?? null;
         $parameterCode = $body['inspectionParameterCode'] ?? null;
+        $standardCode = $body['testingStandardCode'] ?? null;
         if ($objectCode === null || $parameterCode === null) {
             throw new InvalidArgumentException('inspectionObjectCode and inspectionParameterCode are required');
         }
+        if ($standardCode === null || $standardCode === '') {
+            throw new InvalidArgumentException('testingStandardCode 必填（库列非空且为主键成员）');
+        }
+
+        $key = ['inspection_object_code' => $objectCode,
+            'inspection_parameter_code' => $parameterCode,
+            'testing_standard_code' => $standardCode];
+        // V018/R6-2：撞三键 400 禁 merge（旧 merge 语义已退役）
+        if (InspectionCalculationMethod::query()->where($key)->exists()) {
+            throw new InvalidArgumentException('计算方法已存在（object+parameter+standard）');
+        }
 
         $now = Time::nowIso();
-        // springboot repo.save = JPA merge（同 PK 覆盖整行）——共库四方对拍下
-        // 裸 insert 会 UniqueViolation 500（2026-09-29 live run2/3 实锤）。
-        // 复合 PK 模型 scaffold 口径 primaryKey=null（禁单键模型写路径），走查询
-        // 构造器 updateOrInsert：exists → UPDATE 全列，miss → INSERT（含 created_at
-        // 恒刷，与 rails find_or_new + 全列 assign 同语义）。
-        InspectionCalculationMethod::query()
-            ->where('inspection_object_code', $objectCode)
-            ->where('inspection_parameter_code', $parameterCode)
-            ->updateOrInsert([
-                'inspection_object_code' => $objectCode,
-                'inspection_parameter_code' => $parameterCode,
-            ], [
-                'testing_standard_code' => $body['testingStandardCode'] ?? null,
-                'report_name_code' => $body['reportNameCode'] ?? null,
-                // 镜像 CalculationMethodMapper.fromCreate 的枚举缺省
-                // algorithmType=manual / specimenCount=1 / sortOrder=0
-                'algorithm_type' => $this->defaultFor($body, 'algorithmType', 'manual'),
-                'specimen_count' => $body['specimenCount'] ?? 1,
-                'formula' => $body['formula'] ?? null,
-                'conditions' => $body['conditions'] ?? null,
-                'rounding_rule' => $body['roundingRule'] ?? null,
-                'remark' => $body['remark'] ?? null,
-                'sort_order' => $body['sortOrder'] ?? 0,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
+        // 复合 PK（三键）无自增 id——禁 Eloquent create（PG 会 emitting returning "id"
+        // 撞 42703，junction 同坑），走查询构造器裸 insert
+        InspectionCalculationMethod::query()->insert($key + $this->createAttrs($body, $now));
 
-        return $this->dto($this->found($objectCode, $parameterCode));
+        $entry = InspectionCalculationMethod::query()->where($key)->firstOrFail();
+
+        return $this->dto($entry);
     }
 
     /**
@@ -110,7 +105,7 @@ final class CalculationMethodService
      */
     public function update(string $objectCode, string $parameterCode, array $body): array
     {
-        $entry = $this->found($objectCode, $parameterCode);
+        $entry = $this->firstRow($objectCode, $parameterCode);
         // 镜像 CalculationMethodMapper.applyUpdate：字段级判定跳过，updated_at 恒刷新。
         // 复合 PK 禁模型级 save()（primaryKey=null 无 where 定位键），字段装配在
         // 读出实例上算，落库走查询构造器 where 全键显式定位（scaffold 同款口径）。
@@ -119,25 +114,33 @@ final class CalculationMethodService
         InspectionCalculationMethod::query()
             ->where('inspection_object_code', $objectCode)
             ->where('inspection_parameter_code', $parameterCode)
+            ->where('testing_standard_code', $entry->testing_standard_code)
             ->update($entry->getAttributes());
 
         return $this->dto($entry);
     }
 
+    // 契约 2 段路径：删整族（nextjs deleteCalcMethodDb 同语义），族空才 404
     public function delete(string $objectCode, string $parameterCode): void
     {
-        $this->found($objectCode, $parameterCode);
-        InspectionCalculationMethod::query()
+        $family = InspectionCalculationMethod::query()
             ->where('inspection_object_code', $objectCode)
-            ->where('inspection_parameter_code', $parameterCode)
-            ->delete();
+            ->where('inspection_parameter_code', $parameterCode);
+        if ($family->doesntExist()) {
+            throw (new ModelNotFoundException)
+                ->setModel(InspectionCalculationMethod::class, ["{$objectCode}/{$parameterCode}"]);
+        }
+
+        $family->delete();
     }
 
-    private function found(string $objectCode, string $parameterCode): InspectionCalculationMethod
+    // 契约 2 段路径：族内按 testing_standard_code ASC 取首行（nextjs get 同形状）
+    private function firstRow(string $objectCode, string $parameterCode): InspectionCalculationMethod
     {
         $entry = InspectionCalculationMethod::query()
             ->where('inspection_object_code', $objectCode)
             ->where('inspection_parameter_code', $parameterCode)
+            ->orderBy('testing_standard_code')
             ->first();
         if ($entry === null) {
             throw (new ModelNotFoundException)
@@ -145,6 +148,27 @@ final class CalculationMethodService
         }
 
         return $entry;
+    }
+
+    // 镜像 CalculationMethodMapper.fromCreate 的枚举缺省
+    // algorithmType=manual / sortOrder=0（rails body['algorithmType'] || 'manual' 真值镜像）
+    private function createAttrs(array $body, string $now): array
+    {
+        return [
+            'algorithm_type' => ($body['algorithmType'] ?? null) ? $body['algorithmType'] : 'manual',
+            'formula' => $body['formula'] ?? null,
+            'conditions' => $body['conditions'] ?? null,
+            'rounding_rule' => $body['roundingRule'] ?? null,
+            'remark' => $body['remark'] ?? null,
+            'sort_order' => ($body['sortOrder'] ?? null) ? $body['sortOrder'] : 0,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+    }
+
+    private function present(?string $value): bool
+    {
+        return $value !== null && $value !== '';
     }
 
     /**
@@ -156,9 +180,7 @@ final class CalculationMethodService
             'inspection_object_code' => $e->inspection_object_code,
             'inspection_parameter_code' => $e->inspection_parameter_code,
             'testing_standard_code' => $e->testing_standard_code,
-            'report_name_code' => $e->report_name_code,
             'algorithm_type' => $e->algorithm_type,
-            'specimen_count' => $e->specimen_count,
             'formula' => $e->formula,
             'conditions' => $e->conditions,
             'rounding_rule' => $e->rounding_rule,

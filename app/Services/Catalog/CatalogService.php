@@ -15,8 +15,8 @@ use InvalidArgumentException;
 
 // M04.F06/07/08/09 码表服务 —— lab-springboot CatalogService +
 // InspectionCatalogMapper 1:1 镜像（rails Catalog::CatalogService 的 Laravel 同构移植）。
-// 4 表结构一致（brand/model/spec/grade）：tenant 隔离（unique (tenant_id, code)，
-// code 是全局 PK 列但按 tenant 过滤后寻址），list 按 inspectionObjectCode + keyword
+// 4 表结构一致（brand/model/spec/grade）：平台级全局共享（2026-11-09 shared 六裁定：
+// 无 tenant_id 列，CRUD 均不带 tenant），list 按 inspectionObjectCode + keyword
 // （code/name 大小写不敏感 LIKE）过滤，排序 sort_order, code；DTO 蛇形 hash，
 // camelCase 由渲染层处理。ModelNotFoundException（code 寻址 miss）由基座映射
 // 404 NOT_FOUND——{code} 非路由 uuid 形参，不落 400 malformed 分叉。
@@ -37,9 +37,9 @@ final class CatalogService
     /**
      * @return list<array<string, mixed>>
      */
-    public function list(string $kind, string $tenantId, ?string $objectCode, ?string $keyword): array
+    public function list(string $kind, ?string $objectCode, ?string $keyword): array
     {
-        $query = $this->modelClass($kind)::query()->where('tenant_id', $tenantId);
+        $query = $this->modelClass($kind)::query();
         // present? 语义：null / 空串均视为缺席（rails object_code.present? 镜像）
         if (is_string($objectCode) && $objectCode !== '') {
             $query->where('inspection_object_code', $objectCode);
@@ -63,14 +63,14 @@ final class CatalogService
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    public function create(string $kind, string $tenantId, array $body): array
+    public function create(string $kind, array $body): array
     {
         if (($body['code'] ?? null) === null || ($body['name'] ?? null) === null) {
             throw new InvalidArgumentException('code and name are required');
         }
 
         $now = Time::nowIso();
-        $entry = $this->modelClass($kind)::query()->create($this->entryAttrs($tenantId, $body, $now));
+        $entry = $this->modelClass($kind)::query()->create($this->entryAttrs($body, $now));
 
         return $this->entryDto($entry);
     }
@@ -79,9 +79,9 @@ final class CatalogService
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    public function update(string $kind, string $tenantId, string $code, array $body): array
+    public function update(string $kind, string $code, array $body): array
     {
-        $entry = $this->find($kind, $tenantId, $code);
+        $entry = $this->find($kind, $code);
         // 镜像 applyUpdate：null 字段跳过（部分更新），updated_at 恒刷新
         foreach (['inspectionObjectCode' => 'inspection_object_code', 'name' => 'name', 'remark' => 'remark'] as $camel => $column) {
             $value = $body[$camel] ?? null;
@@ -99,9 +99,9 @@ final class CatalogService
         return $this->entryDto($entry);
     }
 
-    public function delete(string $kind, string $tenantId, string $code): void
+    public function delete(string $kind, string $code): void
     {
-        $this->find($kind, $tenantId, $code)->delete();
+        $this->find($kind, $code)->delete();
     }
 
     /**
@@ -118,10 +118,9 @@ final class CatalogService
     }
 
     // @phpstan-return CatalogEntry
-    private function find(string $kind, string $tenantId, string $code): InspectionBrand|InspectionModel|InspectionSpec|InspectionGrade
+    private function find(string $kind, string $code): InspectionBrand|InspectionModel|InspectionSpec|InspectionGrade
     {
         $entry = $this->modelClass($kind)::query()
-            ->where('tenant_id', $tenantId)
             ->where('code', $code)
             ->first();
         if ($entry === null) {
@@ -136,10 +135,9 @@ final class CatalogService
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    private function entryAttrs(string $tenantId, array $body, string $now): array
+    private function entryAttrs(array $body, string $now): array
     {
         return [
-            'tenant_id' => $tenantId,
             'code' => $body['code'],
             'inspection_object_code' => $body['inspectionObjectCode'] ?? null,
             'name' => $body['name'],
@@ -159,7 +157,9 @@ final class CatalogService
     {
         return [
             'code' => $e->code,
-            'tenant_id' => $e->tenant_id,
+            // 契约 required tenantId（openapi InspectionBrand 等）——六裁定摘列后恒 null
+            // （springboot InspectionCatalogMapper.toDto 同形状：字段在、不赋值）
+            'tenant_id' => null,
             'inspection_object_code' => $e->inspection_object_code,
             'name' => $e->name,
             'remark' => $e->remark,

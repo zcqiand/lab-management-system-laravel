@@ -77,8 +77,8 @@ class Contract extends Model
         'contact_phone' => 'string',
         'entrusted_date' => 'string',
         'status' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
         'tenant_id' => 'string',
     ];
 }

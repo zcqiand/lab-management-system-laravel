@@ -10,9 +10,11 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\LabSupport;
 use Tests\TestCase;
 
-// M06.F05 计算方法（复合主键 objectCode × parameterCode；平台级字典无 tenant）
-// 集成测试（镜像 lab rails test/integration/calculation_methods_test.rb 全部
-// 10 用例，不加戏）。list 返回裸数组（不分页信封）。
+// M06.F05 计算方法（V018 三键 PK：objectCode × parameterCode × testingStandardCode，
+// 契约路径只 2 段——语义镜像 nextjs 形状真源）集成测试（镜像 lab rails
+// test/integration/calculation_methods_test.rb 全部 11 用例，不加戏）。
+// 平台级字典（无 tenant_id），list 返回裸数组（不分页）。
+// reportNameCode/specimenCount 已随契约摘除（DTO 不携带）。
 final class CalculationMethodsTest extends TestCase
 {
     use DatabaseTransactions;
@@ -30,7 +32,7 @@ final class CalculationMethodsTest extends TestCase
     public function m06_f05_list_filters_by_object_and_parameter(): void
     {
         $seed = $this->seedDictionary();
-        $this->createCm($seed['object']->code, $seed['parameter']->code);
+        $this->createCm($seed['object']->code, $seed['parameter']->code, $seed['standard']->code);
 
         $body = $this->apiGet('/api/calculation-methods?'.http_build_query([
             'inspectionObjectCode' => $seed['object']->code,
@@ -39,16 +41,18 @@ final class CalculationMethodsTest extends TestCase
 
         $this->assertCount(1, $body);
         $this->assertSame($seed['object']->code, $body[0]['inspectionObjectCode']);
+        $this->assertSame($seed['standard']->code, $body[0]['testingStandardCode']);
         $this->assertSame('value * 2', $body[0]['formula']);
         $this->assertSame('manual', $body[0]['algorithmType']);
-        $this->assertSame(1, $body[0]['specimenCount']);
+        // specimenCount 已随契约摘除（DTO 不携带）
+        $this->assertArrayNotHasKey('specimenCount', $body[0]);
     }
 
     #[Test]
     public function m06_f05_get_by_composite_key_200_unknown_404(): void
     {
         $seed = $this->seedDictionary();
-        $this->createCm($seed['object']->code, $seed['parameter']->code);
+        $this->createCm($seed['object']->code, $seed['parameter']->code, $seed['standard']->code);
 
         $found = $this->apiGet("/api/calculation-methods/{$seed['object']->code}/{$seed['parameter']->code}");
         $found->assertOk();
@@ -60,38 +64,54 @@ final class CalculationMethodsTest extends TestCase
     }
 
     #[Test]
-    public function m06_f05_create_defaults_manual_1_0(): void
+    public function m06_f05_create_defaults_manual_sort_order_zero(): void
     {
         $seed = $this->seedDictionary();
 
         $body = $this->apiPost('/api/calculation-methods', [
             'inspectionObjectCode' => $seed['object']->code,
             'inspectionParameterCode' => $seed['parameter']->code,
+            'testingStandardCode' => $seed['standard']->code,
             'formula' => 'value * 2',
         ])->assertOk()->json();
 
         $this->assertSame($seed['object']->code, $body['inspectionObjectCode']);
+        $this->assertSame($seed['standard']->code, $body['testingStandardCode']);
         $this->assertSame('value * 2', $body['formula']);
         $this->assertSame('manual', $body['algorithmType']);
-        $this->assertSame(1, $body['specimenCount']);
         $this->assertSame(0, $body['sortOrder']);
     }
 
     #[Test]
-    public function m06_f05_create_duplicate_key_merges(): void
+    public function m06_f05_create_duplicate_three_keys_is_400_no_merge(): void
     {
+        // V018/R6-2：撞键禁 merge
         $seed = $this->seedDictionary();
-        $key = ['inspectionObjectCode' => $seed['object']->code,
-            'inspectionParameterCode' => $seed['parameter']->code];
+        $this->createCm($seed['object']->code, $seed['parameter']->code, $seed['standard']->code);
 
-        $this->apiPost('/api/calculation-methods', $key + ['formula' => 'value * 2'])->assertOk();
+        $response = $this->apiPost('/api/calculation-methods', [
+            'inspectionObjectCode' => $seed['object']->code,
+            'inspectionParameterCode' => $seed['parameter']->code,
+            'testingStandardCode' => $seed['standard']->code,
+            'formula' => 'value * 3',
+        ]);
+        $response->assertBadRequest();
+        $this->assertSame('BAD_REQUEST', $response->json('code'));
+    }
 
-        $second = $this->apiPost('/api/calculation-methods', $key + ['formula' => 'value * 3']);
-        $second->assertOk();
-        $this->assertSame('value * 3', $second->json('formula'));
+    #[Test]
+    public function m06_f05_create_missing_testing_standard_code_is_400(): void
+    {
+        // R6-2：库列 NN 且 PK 成员，禁兜底
+        $seed = $this->seedDictionary();
 
-        $found = $this->apiGet("/api/calculation-methods/{$seed['object']->code}/{$seed['parameter']->code}");
-        $this->assertSame('value * 3', $found->json('formula'));
+        $response = $this->apiPost('/api/calculation-methods', [
+            'inspectionObjectCode' => $seed['object']->code,
+            'inspectionParameterCode' => $seed['parameter']->code,
+            'formula' => 'value * 2',
+        ]);
+        $response->assertBadRequest();
+        $this->assertSame('BAD_REQUEST', $response->json('code'));
     }
 
     #[Test]
@@ -110,7 +130,7 @@ final class CalculationMethodsTest extends TestCase
     public function m06_f05_update_formula_partial_keep_primary_key(): void
     {
         $seed = $this->seedDictionary();
-        $this->createCm($seed['object']->code, $seed['parameter']->code);
+        $this->createCm($seed['object']->code, $seed['parameter']->code, $seed['standard']->code);
 
         $body = $this->apiPut(
             "/api/calculation-methods/{$seed['object']->code}/{$seed['parameter']->code}",
@@ -132,7 +152,7 @@ final class CalculationMethodsTest extends TestCase
     public function m06_f05_delete_204_then_repeat_404(): void
     {
         $seed = $this->seedDictionary();
-        $this->createCm($seed['object']->code, $seed['parameter']->code);
+        $this->createCm($seed['object']->code, $seed['parameter']->code, $seed['standard']->code);
         $path = "/api/calculation-methods/{$seed['object']->code}/{$seed['parameter']->code}";
 
         $this->apiDelete($path)->assertNoContent();
@@ -148,6 +168,7 @@ final class CalculationMethodsTest extends TestCase
         (new CalculationMethodService)->create([
             'inspectionObjectCode' => $seed['object']->code,
             'inspectionParameterCode' => $seed['parameter']->code,
+            'testingStandardCode' => $seed['standard']->code,
             'formula' => 'value * 2',
             'algorithmType' => false,
         ]);
@@ -167,11 +188,12 @@ final class CalculationMethodsTest extends TestCase
 
     // === private（rails create_cm helper 同位） ===
 
-    private function createCm(string $objectCode, string $parameterCode): void
+    private function createCm(string $objectCode, string $parameterCode, string $standardCode): void
     {
         (new CalculationMethodService)->create([
             'inspectionObjectCode' => $objectCode,
             'inspectionParameterCode' => $parameterCode,
+            'testingStandardCode' => $standardCode,
             'formula' => 'value * 2',
         ]);
     }

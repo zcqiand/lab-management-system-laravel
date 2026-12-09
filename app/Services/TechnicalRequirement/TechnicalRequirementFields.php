@@ -19,8 +19,9 @@ trait TechnicalRequirementFields
 
     // 无缺省、直透 body 的可空列（key = 契约 camelCase 入参，value = DB snake_case 列，
     // rails json_key.underscore 镜像——house 口径显式映射，禁正则发明）
+    // （V020 五变体 + 0016 conditions 六列均已出列：是 NOT NULL DEFAULT '' 的
+    // PK 列，进 VARIANTS）
     private const NULLABLE = [
-        'conditions' => 'conditions',
         'minValue' => 'min_value',
         'maxValue' => 'max_value',
         'targetValue' => 'target_value',
@@ -29,34 +30,42 @@ trait TechnicalRequirementFields
         'clause' => 'clause',
         'sourcePage' => 'source_page',
         'sourceHash' => 'source_hash',
+        'remark' => 'remark',
+    ];
+
+    // V020 变体列（JSON 键=列名）：NOT NULL DEFAULT ''，'' 哨兵=不限维度；
+    // 0016 起 conditions 升为 PK 第 4 键并入本族（migration 自带回填 NULL→''）
+    private const VARIANTS = [
         'brand' => 'brand',
         'model' => 'model',
-        'grade' => 'grade',
         'spec' => 'spec',
+        'grade' => 'grade',
         'sieve' => 'sieve',
-        'remark' => 'remark',
+        'conditions' => 'conditions',
     ];
 
     /**
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    private function createAttrs(array $body, string $tenantId, string $now): array
+    private function createAttrs(array $body, string $now): array
     {
         $attrs = [
-            'tenant_id' => $tenantId,
             'inspection_object_code' => $body['inspectionObjectCode'],
             'inspection_parameter_code' => $body['inspectionParameterCode'],
             'judgment_standard_code' => $body['judgmentStandardCode'],
         ];
         foreach (self::ENUM_DEFAULTS as $jsonKey => [$column, $default]) {
-            // rails body[json_key] || default 镜像：缺省走枚举缺省值
-            $attrs[$column] = $body[$jsonKey] ?? $default;
+            // rails body[json_key] || default 真值镜像：false/0/'' 同样落缺省
+            $value = $body[$jsonKey] ?? null;
+            $attrs[$column] = ($value === null || $value === false || $value === '') ? $default : $value;
         }
         foreach (self::NULLABLE as $jsonKey => $column) {
             $attrs[$column] = $body[$jsonKey] ?? null;
         }
-        $attrs['sort_order'] = $body['sortOrder'] ?? 0;
+        // rails body['sortOrder'] || 0 真值镜像
+        $sortOrder = $body['sortOrder'] ?? null;
+        $attrs['sort_order'] = ($sortOrder === null || $sortOrder === false || $sortOrder === '') ? 0 : $sortOrder;
         $attrs['created_at'] = $now;
         $attrs['updated_at'] = $now;
 

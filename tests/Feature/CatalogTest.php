@@ -86,7 +86,9 @@ final class CatalogTest extends TestCase
         $this->assertSame("entry {$code}", $body['name']);
         $this->assertSame($seed['object']->code, $body['inspectionObjectCode']);
         $this->assertSame(0, $body['sortOrder']);
-        $this->assertSame(self::TENANT_A, $body['tenantId']);
+        // 六裁定摘列后 tenantId 恒空（契约 required 但 springboot 镜像同形状；
+        // 家族 normalize 契约 null 键不序列化——rails assert_nil 对缺键同样成立）
+        $this->assertArrayNotHasKey('tenantId', $body);
         $this->assertNotEmpty($body['createdAt']);
     }
 
@@ -178,17 +180,20 @@ final class CatalogTest extends TestCase
 
     #[DataProvider('kinds')]
     #[Test]
-    public function m04_tenant_isolation_tenant_b_cannot_see_or_steal_tenant_a_row(string $kind): void
+    public function m04_global_sharing_cross_tenant_token_sees_and_edits_row(string $kind): void
     {
+        // 2026-11-09 shared 六裁定：码表全局共享、无 tenant_id 列——异租户 token 同样可见可改
+        // （rails assert_global_sharing 镜像）
         $code = $this->uniqCode("ct-{$kind[0]}");
         $this->createEntry($kind, $code, 'mine');
 
         $list = $this->apiGet("/api/catalog/{$kind}?keyword=".urlencode($code), self::TENANT_B);
         $list->assertOk();
-        $this->assertSame(0, $list->json('total'));
+        $this->assertSame(1, $list->json('total'));
 
-        $steal = $this->apiPut("/api/catalog/{$kind}/{$code}", ['name' => 'steal'], self::TENANT_B);
-        $steal->assertNotFound();
+        $edit = $this->apiPut("/api/catalog/{$kind}/{$code}", ['name' => 'seen-cross-tenant'], self::TENANT_B);
+        $edit->assertOk();
+        $this->assertSame('seen-cross-tenant', $edit->json('name'));
     }
 
     // ==== 助手（rails LabSupport#create_entry 同位——service 直造，不过 HTTP） ====
@@ -200,7 +205,7 @@ final class CatalogTest extends TestCase
         // rails entry_attrs `body['sortOrder'] || 0`（Ruby 真值）——5.117 清理批 ③
         $code = $this->uniqCode("ct-{$kind[0]}");
 
-        $entry = (new CatalogService)->create(self::SINGULAR[$kind], self::TENANT_A,
+        $entry = (new CatalogService)->create(self::SINGULAR[$kind],
             ['code' => $code, 'name' => 'x', 'sortOrder' => false]);
 
         $this->assertSame(0, $entry['sort_order']);
@@ -213,7 +218,6 @@ final class CatalogTest extends TestCase
     {
         return (new CatalogService)->create(
             self::SINGULAR[$kind],
-            self::TENANT_A,
             ['code' => $code, 'name' => $name, 'inspectionObjectCode' => $objectCode]
         );
     }

@@ -45,7 +45,7 @@ class InspectionStandardParameter extends Model
     protected $casts = [
         'inspection_standard_code' => 'string',
         'inspection_parameter_code' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

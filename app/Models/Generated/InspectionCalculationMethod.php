@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * DB-First scaffold：inspection_calculation_methods。
  *
- * 复合主键：inspection_object_code + inspection_parameter_code（2 列联合主键）——单键 find() 禁用，见 $primaryKey 注释。
+ * 复合主键：inspection_object_code + inspection_parameter_code + testing_standard_code（3 列联合主键）——单键 find() 禁用，见 $primaryKey 注释。
  */
 class InspectionCalculationMethod extends Model
 {
@@ -28,7 +28,7 @@ class InspectionCalculationMethod extends Model
     // 时间戳由业务代码显式写列（DB-First：created_at/updated_at 是普通列）。
     public $timestamps = false;
 
-    // 复合主键：inspection_object_code + inspection_parameter_code（2 列联合主键，真源=information_schema）。
+    // 复合主键：inspection_object_code + inspection_parameter_code + testing_standard_code（3 列联合主键，真源=information_schema）。
     // Eloquent 不支持原生复合主键——置 null 禁用单键 find() 语义，
     // 写操作一律 where 全列显式定位；手写子类禁止覆写回单键。
     protected $primaryKey = null;
@@ -38,9 +38,7 @@ class InspectionCalculationMethod extends Model
         'inspection_object_code',
         'inspection_parameter_code',
         'testing_standard_code',
-        'report_name_code',
         'algorithm_type',
-        'specimen_count',
         'formula',
         'conditions',
         'rounding_rule',
@@ -55,15 +53,13 @@ class InspectionCalculationMethod extends Model
         'inspection_object_code' => 'string',
         'inspection_parameter_code' => 'string',
         'testing_standard_code' => 'string',
-        'report_name_code' => 'string',
         'algorithm_type' => 'string',
-        'specimen_count' => 'int',
         'formula' => 'string',
         'conditions' => 'string',
         'rounding_rule' => 'string',
         'remark' => 'string',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

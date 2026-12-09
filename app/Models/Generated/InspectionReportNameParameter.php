@@ -47,7 +47,7 @@ class InspectionReportNameParameter extends Model
         'report_name_code' => 'string',
         'inspection_parameter_code' => 'string',
         'remark' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

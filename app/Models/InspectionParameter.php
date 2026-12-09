@@ -12,10 +12,6 @@ namespace App\Models;
 /**
  * @property string $code
  * @property string $name
- * @property string $raw_name
- * @property string $canonical_name
- * @property string|null $method_text
- * @property array<int, mixed> $aliases
  * @property string|null $unit
  * @property string $source_type
  * @property int $sort_order

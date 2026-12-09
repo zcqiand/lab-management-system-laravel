@@ -39,7 +39,6 @@ class InspectionReportName extends Model
         'full_name',
         'template_path',
         'summary_name',
-        'ext_fields',
         'description',
         'sort_order',
         'created_at',
@@ -53,10 +52,9 @@ class InspectionReportName extends Model
         'full_name' => 'string',
         'template_path' => 'string',
         'summary_name' => 'string',
-        'ext_fields' => 'array',
         'description' => 'string',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

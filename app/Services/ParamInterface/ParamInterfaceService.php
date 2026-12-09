@@ -13,20 +13,19 @@ use InvalidArgumentException;
 
 // M10 参数接口 —— lab-springboot ParamInterfaceService + ParamInterfaceMapper
 // 1:1 镜像（rails ParamInterface::ParamInterfaceService 同构移植）。平台级字典
-// （无 tenant_id）。config 走 jsonb；DTO 端 null/blank 回退 {}。create 必填
-// code + componentPath（ct 实证：宽松 mock 曾掩盖）。
+// （无 tenant_id）。config 走 jsonb；DTO 端 null/blank 回退 {}。componentPath/
+// sortOrder/isOfficial 已随 shared migration 0002/0004 摘列；version 服务端管理
+// （常量 1）；create 必填仅 code（ct 实证：宽松 mock 曾掩盖）。
 final class ParamInterfaceService
 {
     use Common;
     use UpdateFields;
 
     // 镜像 ParamInterfaceMapper.applyUpdate：truthy 字段跳过 nil/false，updated_at 恒刷新
+    // （version 服务端管理不可改）
     private const UPDATE_FIELDS = [
         'name' => ['name', 'truthy'],
-        'componentPath' => ['component_path', 'truthy'],
         'description' => ['description', 'truthy'],
-        'isOfficial' => ['is_official', 'strict'],
-        'sortOrder' => ['sort_order', 'truthy'],
         'config' => ['config', 'truthy'],
     ];
 
@@ -36,7 +35,6 @@ final class ParamInterfaceService
     public function list(?string $keyword): array
     {
         return $this->whereKeyword(InspectionParamInterface::query(), $keyword)
-            ->orderBy('sort_order')
             ->orderBy('code')
             ->get()
             ->map(fn (InspectionParamInterface $e): array => $this->dto($e))
@@ -57,19 +55,16 @@ final class ParamInterfaceService
      */
     public function create(array $body): array
     {
-        if (($body['code'] ?? null) === null || ($body['componentPath'] ?? null) === null) {
-            throw new InvalidArgumentException('code and componentPath are required');
+        if (($body['code'] ?? null) === null) {
+            throw new InvalidArgumentException('code is required');
         }
 
         $entry = new InspectionParamInterface;
         $entry->fill([
             'code' => $body['code'],
             'name' => $body['name'] ?? null,
-            'component_path' => $body['componentPath'],
             'description' => $body['description'] ?? null,
-            'is_official' => $body['isOfficial'] ?? null,
-            // rails body['sortOrder'] || 0 镜像：缺省 0
-            'sort_order' => $body['sortOrder'] ?? 0,
+            'version' => 1,
             'config' => $body['config'] ?? null,
         ] + $this->timestamps());
         $entry->save();
@@ -114,10 +109,8 @@ final class ParamInterfaceService
         return [
             'code' => $e->code,
             'name' => $e->name,
-            'component_path' => $e->component_path,
             'description' => $e->description,
-            'is_official' => $e->is_official,
-            'sort_order' => $e->sort_order,
+            'version' => $e->version,
             // 镜像 deserialize：null/blank -> {}（响应恒对象）
             'config' => is_array($e->config) ? $e->config : [],
             'created_at' => $e->created_at,

@@ -41,7 +41,6 @@ class InspectionSpec extends Model
         'sort_order',
         'created_at',
         'updated_at',
-        'tenant_id',
     ];
 
     /** @var array<string, string> */
@@ -51,8 +50,7 @@ class InspectionSpec extends Model
         'name' => 'string',
         'remark' => 'string',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
-        'tenant_id' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

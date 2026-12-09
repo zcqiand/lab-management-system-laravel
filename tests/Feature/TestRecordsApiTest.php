@@ -217,7 +217,6 @@ final class TestRecordsApiTest extends TestCase
         $now = Time::nowIso();
         $parameter = InspectionParameter::query()->create([
             'code' => $this->uniqCode('IP-T'), 'name' => '参数-'.bin2hex(random_bytes(3)),
-            'raw_name' => 'raw', 'canonical_name' => 'canonical', 'aliases' => [],
             'created_at' => $now, 'updated_at' => $now,
         ]);
 

@@ -49,7 +49,7 @@ class InspectionReportNameStandard extends Model
         'inspection_standard_code' => 'string',
         'role' => 'string',
         'remark' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

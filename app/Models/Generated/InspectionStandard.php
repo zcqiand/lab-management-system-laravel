@@ -54,7 +54,7 @@ class InspectionStandard extends Model
         'source_document_id' => 'string',
         'source_hash' => 'string',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

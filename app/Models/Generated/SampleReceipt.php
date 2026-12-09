@@ -65,6 +65,7 @@ class SampleReceipt extends Model
         'judgment_basis',
         'testing_basis',
         'test_parameters',
+        'ext',
         'flow_status',
         'flow_history',
         'last_submitted_by',
@@ -79,7 +80,7 @@ class SampleReceipt extends Model
         'created_at',
         'updated_at',
         'tenant_id',
-        'ext',
+        'retest_mode',
     ];
 
     /** @var array<string, string> */
@@ -115,6 +116,7 @@ class SampleReceipt extends Model
         'judgment_basis' => 'array',
         'testing_basis' => 'array',
         'test_parameters' => 'array',
+        'ext' => 'array',
         'flow_status' => 'string',
         'flow_history' => 'array',
         'last_submitted_by' => 'string',
@@ -126,9 +128,9 @@ class SampleReceipt extends Model
         'conclusion' => 'string',
         'result' => 'string',
         'issued_at' => 'datetime',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
         'tenant_id' => 'string',
-        'ext' => 'array',
+        'retest_mode' => 'string',
     ];
 }

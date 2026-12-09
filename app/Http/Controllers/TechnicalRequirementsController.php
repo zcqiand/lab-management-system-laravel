@@ -12,8 +12,8 @@ use Illuminate\Http\Request;
 
 /**
  * M06.F06 技术要求 controller（lab-springboot TechnicalRequirementController 镜像 →
- * rails TechnicalRequirementsController 同构移植）。5 端点；tenant 从 JWT claim 取
- * （基座 currentTenantId，rails JwtGuard#current_tenant_id 同位）；list 返回裸数组。
+ * rails TechnicalRequirementsController 同构移植）。5 端点；平台级编目无租户列
+ * （2026-11-09 人裁归全局共享——认证但不过滤）；list 返回裸数组。
  * 404 消息逐字照 rails found!：
  * 「TechnicalRequirement not found: <object>/<parameter>/<standard>」。
  */
@@ -25,7 +25,7 @@ final class TechnicalRequirementsController extends Controller
     public function listTechnicalRequirements(Request $request): JsonResponse
     {
         return $this->renderCamel(
-            (new TechnicalRequirementService($this->currentTenantId($request)))->list(
+            (new TechnicalRequirementService)->list(
                 $this->queryParam($request, 'inspectionObjectCode'),
                 $this->queryParam($request, 'inspectionParameterCode'),
                 $this->queryParam($request, 'judgmentStandardCode'),
@@ -85,7 +85,7 @@ final class TechnicalRequirementsController extends Controller
 
     private function service(Request $request): TechnicalRequirementService
     {
-        return new TechnicalRequirementService($this->currentTenantId($request));
+        return new TechnicalRequirementService;
     }
 
     /**

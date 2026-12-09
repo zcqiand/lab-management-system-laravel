@@ -40,28 +40,30 @@ final class ParamInterfacesTest extends TestCase
     }
 
     #[Test]
-    public function m10_create_echoes_config_and_default_sort_order(): void
+    public function m10_create_echoes_config_version_defaults_one(): void
     {
         $code = $this->uniqCode('ct-pi');
 
         $create = $this->apiPost('/api/param-interfaces', [
-            'code' => $code, 'name' => "pi {$code}", 'componentPath' => 'cards/default',
+            'code' => $code, 'name' => "pi {$code}",
             'config' => ['layout' => 'grid'],
         ]);
         $create->assertOk();
         $body = $create->json();
         $this->assertSame($code, $body['code']);
-        $this->assertSame('cards/default', $body['componentPath']);
+        // 0002 摘列后 DTO 不携带 componentPath/sortOrder；version 服务端管理缺省 1
+        $this->assertArrayNotHasKey('componentPath', $body);
+        $this->assertArrayNotHasKey('sortOrder', $body);
+        $this->assertSame(1, $body['version']);
         $this->assertSame(['layout' => 'grid'], $body['config']);
-        $this->assertSame(0, $body['sortOrder']);
     }
 
     #[Test]
-    public function m10_create_without_component_path_is_400(): void
+    public function m10_create_without_code_is_400(): void
     {
         // ct 实证：宽松 mock 曾掩盖
         $response = $this->apiPost('/api/param-interfaces', [
-            'code' => $this->uniqCode('ct-pi'), 'name' => 'no path',
+            'name' => 'no code',
         ]);
         $response->assertBadRequest();
         $this->assertSame('BAD_REQUEST', $response->json('code'));
@@ -93,7 +95,7 @@ final class ParamInterfacesTest extends TestCase
         $interfaceCode = $this->uniqCode('ct-pi');
         $this->createPi($interfaceCode);
         $body = ['inspectionParameterCode' => $seed['parameter']->code,
-            'paramInterfaceCode' => $interfaceCode, 'config' => ['mode' => 'input']];
+            'paramInterfaceCode' => $interfaceCode];
 
         $this->postJson('/api/param-interfaces/links', $body, $this->authHeader())
             ->assertNoContent();
@@ -105,7 +107,10 @@ final class ParamInterfacesTest extends TestCase
         $links = $list->json();
         $this->assertSame(1, $links['total']);
         $this->assertSame(1, $links['page']);
-        $this->assertSame(['mode' => 'input'], $links['items'][0]['config']);
+        $item = $links['items'][0];
+        $this->assertSame($body['inspectionParameterCode'], $item['inspectionParameterCode']);
+        // 契约 ParamInterfaceLink 无 config 键（config 随 0004 摘列出 link 契约）
+        $this->assertArrayNotHasKey('config', $item);
 
         $this->deleteJson('/api/param-interfaces/links', $body, $this->authHeader())
             ->assertNoContent();
@@ -136,7 +141,7 @@ final class ParamInterfacesTest extends TestCase
     private function createPi(string $code): string
     {
         (new ParamInterfaceService)->create([
-            'code' => $code, 'name' => "pi {$code}", 'componentPath' => 'cards/default',
+            'code' => $code, 'name' => "pi {$code}",
         ]);
 
         return $code;

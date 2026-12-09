@@ -15,8 +15,6 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * DB-First scaffold：inspection_param_interface_links。
- *
- * 复合主键：inspection_parameter_code + param_interface_code（2 列联合主键）——单键 find() 禁用，见 $primaryKey 注释。
  */
 class InspectionParamInterfaceLink extends Model
 {
@@ -28,19 +26,20 @@ class InspectionParamInterfaceLink extends Model
     // 时间戳由业务代码显式写列（DB-First：created_at/updated_at 是普通列）。
     public $timestamps = false;
 
-    // 复合主键：inspection_parameter_code + param_interface_code（2 列联合主键，真源=information_schema）。
-    // Eloquent 不支持原生复合主键——置 null 禁用单键 find() 语义，
-    // 写操作一律 where 全列显式定位；手写子类禁止覆写回单键。
-    protected $primaryKey = null;
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected $primaryKey = 'undefined';
 
     /** @var list<string> */
     protected $fillable = [
         'inspection_parameter_code',
         'param_interface_code',
         'report_name_code',
-        'config',
         'created_at',
         'updated_at',
+        'inspection_standard_code',
     ];
 
     /** @var array<string, string> */
@@ -48,8 +47,8 @@ class InspectionParamInterfaceLink extends Model
         'inspection_parameter_code' => 'string',
         'param_interface_code' => 'string',
         'report_name_code' => 'string',
-        'config' => 'array',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+        'inspection_standard_code' => 'string',
     ];
 }

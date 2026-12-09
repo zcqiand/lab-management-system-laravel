@@ -50,8 +50,6 @@ class Sample extends Model
         'supply_unit',
         'arrival_date',
         'sampling_date',
-        'curing_condition',
-        'age',
         'ext',
         'remark',
         'created_at',
@@ -77,12 +75,10 @@ class Sample extends Model
         'supply_unit' => 'string',
         'arrival_date' => 'string',
         'sampling_date' => 'string',
-        'curing_condition' => 'string',
-        'age' => 'string',
         'ext' => 'array',
         'remark' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
         'tenant_id' => 'string',
     ];
 }

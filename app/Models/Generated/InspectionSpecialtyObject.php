@@ -47,7 +47,7 @@ class InspectionSpecialtyObject extends Model
         'inspection_specialty_code' => 'string',
         'inspection_object_code' => 'string',
         'remark' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

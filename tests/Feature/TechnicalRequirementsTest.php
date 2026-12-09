@@ -10,9 +10,10 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\LabSupport;
 use Tests\TestCase;
 
-// M06.F06 技术要求（三元复合主键 object × parameter × judgmentStandard；tenant
-// 隔离）集成测试（镜像 lab rails test/integration/technical_requirements_test.rb
-// 全部 10 用例，不加戏）。list 返回裸数组（4 过滤），get/update/delete 三键 + tenant 寻址。
+// M06.F06 技术要求（V020/0016 九列复合 PK=三键 × 六变体；平台级编目无租户列）
+// 集成测试（镜像 lab rails test/integration/technical_requirements_test.rb
+// 全部 10 用例，不加戏）。list 返回裸数组（4 过滤），get/update/delete 三键寻址
+// （精确命中变体族 '' 行）。
 final class TechnicalRequirementsTest extends TestCase
 {
     use DatabaseTransactions;
@@ -41,7 +42,9 @@ final class TechnicalRequirementsTest extends TestCase
         $this->assertSame('manual', $body['judgmentMode']);
         $this->assertSame('draft', $body['verificationStatus']);
         $this->assertSame(0, $body['sortOrder']);
-        $this->assertSame(self::TENANT_A, $body['tenantId']);
+        // 技术要求平台级编目无租户列（2e01a53 同裁定），DTO 不携带 tenantId
+        // （家族 normalize 契约 null 键不序列化——rails assert_nil 对缺键同样成立）
+        $this->assertArrayNotHasKey('tenantId', $body);
     }
 
     #[Test]
@@ -58,7 +61,7 @@ final class TechnicalRequirementsTest extends TestCase
     }
 
     #[Test]
-    public function m06_f06_list_filters_and_tenant_scoping(): void
+    public function m06_f06_list_filters_and_global_sharing(): void
     {
         $seed = $this->seedDictionary();
         $this->createTr($seed);
@@ -72,8 +75,8 @@ final class TechnicalRequirementsTest extends TestCase
             $query + ['verificationStatus' => 'verified']
         ))->json());
 
-        // tenant 隔离：TENANT_B 查不到
-        $this->assertCount(0, $this->apiGet(
+        // 全局共享：TENANT_B 同样可见（2026-11-09 六裁定，技术要求无租户列）
+        $this->assertCount(1, $this->apiGet(
             '/api/technical-requirements?'.http_build_query($query),
             self::TENANT_B
         )->json());
@@ -107,7 +110,7 @@ final class TechnicalRequirementsTest extends TestCase
     }
 
     #[Test]
-    public function m06_f06_update_unknown_tenant_b_is_404(): void
+    public function m06_f06_update_unknown_code_is_404(): void
     {
         $seed = $this->seedDictionary();
 
@@ -173,6 +176,6 @@ final class TechnicalRequirementsTest extends TestCase
 
     private function createTr(array $seed): void
     {
-        (new TechnicalRequirementService(self::TENANT_A))->create($this->trBody($seed));
+        (new TechnicalRequirementService)->create($this->trBody($seed));
     }
 }

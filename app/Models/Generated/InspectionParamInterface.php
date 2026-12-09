@@ -36,25 +36,21 @@ class InspectionParamInterface extends Model
     protected $fillable = [
         'code',
         'name',
-        'component_path',
         'description',
-        'is_official',
-        'sort_order',
         'config',
         'created_at',
         'updated_at',
+        'version',
     ];
 
     /** @var array<string, string> */
     protected $casts = [
         'code' => 'string',
         'name' => 'string',
-        'component_path' => 'string',
         'description' => 'string',
-        'is_official' => 'bool',
-        'sort_order' => 'int',
         'config' => 'array',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+        'version' => 'int',
     ];
 }

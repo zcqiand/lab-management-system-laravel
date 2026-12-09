@@ -11,6 +11,7 @@ use App\Models\InspectionStandard;
 use App\Services\Auth\JwtService;
 use App\Support\Time;
 use Illuminate\Support\Env;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
 // 字典/业务域集成测试共享助手（rails test/integration/lab_support.rb +
@@ -80,16 +81,23 @@ trait LabSupport
             'sort_order' => 0, 'created_at' => $now, 'updated_at' => $now,
         ]);
         $object = InspectionObject::query()->create([
-            'code' => $this->uniqCode('tst-obj'), 'inspection_specialty_code' => $specialty->code,
+            'code' => $this->uniqCode('tst-obj'),
             'source_project_no' => 'P-tst', 'source_project_name' => '项目tst', 'name' => '对象tst',
             // sort_order 压尾：事务回滚在进程被杀时不生效，残留行 sort_order=0 会
             // 抢占 lab-react CategoryDictList 默认选中位（首对象）令 /models-list 空——
             // aspnetcore EfStorePgTest 5.74 同款事故同款修法（OBJ-PG-T sort_order 9999）。
             'sort_order' => 9999, 'created_at' => $now, 'updated_at' => $now,
         ]);
+        // 对象↔专项走 inspection_specialty_objects 链表（对象表无专项列——
+        // 2026-11-09 人裁 #5 直挂列已删；镜像 rails lab_support link_specialty_object!）。
+        // 复合 PK 无 id 列——禁 Eloquent create（会 returning "id"），走 DB 表插。
+        DB::table('inspection_specialty_objects')->insert([
+            'inspection_specialty_code' => $specialty->code, 'inspection_object_code' => $object->code,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
         $parameter = InspectionParameter::query()->create([
-            'code' => $this->uniqCode('tst-ip'), 'name' => '参数tst', 'raw_name' => 'raw-tst',
-            'canonical_name' => 'can-tst', 'aliases' => [], 'sort_order' => 0,
+            'code' => $this->uniqCode('tst-ip'), 'name' => '参数tst',
+            'sort_order' => 0,
             'created_at' => $now, 'updated_at' => $now,
         ]);
         $standard = InspectionStandard::query()->create([

@@ -47,7 +47,7 @@ class InspectionObjectReportName extends Model
         'inspection_object_code' => 'string',
         'report_name_code' => 'string',
         'remark' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

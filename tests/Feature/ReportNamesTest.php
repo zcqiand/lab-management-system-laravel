@@ -40,7 +40,8 @@ final class ReportNamesTest extends TestCase
         $body = $this->apiGet('/api/report-names?keyword='.urlencode($code))->assertOk()->json();
         $this->assertSame(1, $body['total']);
         $this->assertSame($code, $body['items'][0]['code']);
-        $this->assertSame([], $body['items'][0]['extFields'], 'extFields 缺省 []');
+        // extFields 已随 shared migration 0007 摘除（DTO 不携带该键）
+        $this->assertArrayNotHasKey('extFields', $body['items'][0]);
     }
 
     #[Test]
@@ -52,7 +53,7 @@ final class ReportNamesTest extends TestCase
     }
 
     #[Test]
-    public function m06_f07_create_echoes_ext_fields_array_and_default_sort_order(): void
+    public function m06_f07_create_ext_fields_retired_passed_but_not_echoed(): void
     {
         $code = $this->uniqCode('ct-rn');
 
@@ -64,7 +65,8 @@ final class ReportNamesTest extends TestCase
         $create->assertOk();
         $body = $create->json();
         $this->assertSame($code, $body['code']);
-        $this->assertSame([['key' => 'pH', 'label' => 'pH 值']], $body['extFields']);
+        // extFields 已随 shared migration 0007 摘除（传入不落不回显，DTO 不携带该键）
+        $this->assertArrayNotHasKey('extFields', $body);
         $this->assertSame(0, $body['sortOrder']);
     }
 

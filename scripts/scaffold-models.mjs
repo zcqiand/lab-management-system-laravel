@@ -68,6 +68,9 @@ const PG_CAST_MAP = {
   integer: "int",
   smallint: "int",
   bigint: "int",
+  // numeric(p,s) → float（镜像 go scaffold-models 同裁定：tech_req min/max_value
+  // numeric，2026-11-18 账 11 go 侧首覆盖；lab 0015 扩 (24,12) 后本仓首触）
+  numeric: "float",
   boolean: "bool",
   "timestamp with time zone": "datetime",
   "timestamp without time zone": "datetime",

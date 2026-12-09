@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * DB-First scaffold：inspection_technical_requirements。
  *
- * 复合主键：inspection_object_code + inspection_parameter_code + judgment_standard_code（3 列联合主键）——单键 find() 禁用，见 $primaryKey 注释。
+ * 复合主键：inspection_object_code + inspection_parameter_code + judgment_standard_code + conditions + brand + model + spec + grade + sieve（9 列联合主键）——单键 find() 禁用，见 $primaryKey 注释。
  */
 class InspectionTechnicalRequirement extends Model
 {
@@ -28,7 +28,7 @@ class InspectionTechnicalRequirement extends Model
     // 时间戳由业务代码显式写列（DB-First：created_at/updated_at 是普通列）。
     public $timestamps = false;
 
-    // 复合主键：inspection_object_code + inspection_parameter_code + judgment_standard_code（3 列联合主键，真源=information_schema）。
+    // 复合主键：inspection_object_code + inspection_parameter_code + judgment_standard_code + conditions + brand + model + spec + grade + sieve（9 列联合主键，真源=information_schema）。
     // Eloquent 不支持原生复合主键——置 null 禁用单键 find() 语义，
     // 写操作一律 where 全列显式定位；手写子类禁止覆写回单键。
     protected $primaryKey = null;
@@ -60,7 +60,6 @@ class InspectionTechnicalRequirement extends Model
         'sort_order',
         'created_at',
         'updated_at',
-        'tenant_id',
     ];
 
     /** @var array<string, string> */
@@ -70,8 +69,8 @@ class InspectionTechnicalRequirement extends Model
         'judgment_standard_code' => 'string',
         'conditions' => 'string',
         'value_type' => 'string',
-        'min_value' => 'int',
-        'max_value' => 'int',
+        'min_value' => 'float',
+        'max_value' => 'float',
         'target_value' => 'string',
         'expression' => 'string',
         'unit' => 'string',
@@ -88,8 +87,7 @@ class InspectionTechnicalRequirement extends Model
         'sieve' => 'string',
         'remark' => 'string',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
-        'tenant_id' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

@@ -51,7 +51,7 @@ class InspectionObjectParameter extends Model
         'qualification_level' => 'string',
         'source_page' => 'int',
         'remark' => 'string',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }

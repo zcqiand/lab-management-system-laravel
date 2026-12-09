@@ -35,7 +35,6 @@ class InspectionObject extends Model
     /** @var list<string> */
     protected $fillable = [
         'code',
-        'inspection_specialty_code',
         'source_project_no',
         'source_project_name',
         'name',
@@ -50,7 +49,6 @@ class InspectionObject extends Model
     /** @var array<string, string> */
     protected $casts = [
         'code' => 'string',
-        'inspection_specialty_code' => 'string',
         'source_project_no' => 'string',
         'source_project_name' => 'string',
         'name' => 'string',
@@ -58,7 +56,7 @@ class InspectionObject extends Model
         'is_official' => 'bool',
         'enabled' => 'bool',
         'sort_order' => 'int',
-        'created_at' => 'string',
-        'updated_at' => 'string',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 }
