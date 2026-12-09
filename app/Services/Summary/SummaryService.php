@@ -139,11 +139,16 @@ final class SummaryService
      */
     private function todayTestCount(array $receipts): int
     {
-        $today = gmdate('Y-m-d');
+        // 比较基准与渲染同钟（rails/fastapi/springboot/aspnetcore 时区窗翻案同族，
+        // 2026-12-10 1.B⑯ 批顺带核查）：created_at 存 UTC ISO → 配 UTC 今日（gmdate）；
+        // test_start_date 是用户录入的业务日历日 → 配本机今日（date）。修前两串都配
+        // gmdate——+0800 机器 00:00-08:00 窗内 test_start_date 桶必漏计（窗内红例在册）。
+        $todayUtc = gmdate('Y-m-d');
+        $todayLocal = date('Y-m-d');
         $count = 0;
         foreach ($receipts as $receipt) {
-            if (str_starts_with((string) $receipt->created_at, $today)
-                || str_starts_with((string) $receipt->test_start_date, $today)) {
+            if (str_starts_with((string) $receipt->created_at, $todayUtc)
+                || str_starts_with((string) $receipt->test_start_date, $todayLocal)) {
                 $count += 1;
             }
         }

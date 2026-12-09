@@ -180,7 +180,14 @@ final class InspectionDictionaryTest extends TestCase
         $codes = array_column($items, 'code');
         $this->assertContains($seed['standard']->code, $codes);
 
-        $superseded = $this->apiGet('/api/inspection/standards?status=superseded');
+        // superseded 断言按 keyword 收窄到本测 seed（uniqCode 唯一）：全表 total==0
+        // 的旧写法对库态有全局假设——2026-12-09 lab_test 重灌后种子含旧版 superseded 行
+        // （标准版本漂移升版批 1345-2005→2026），全表断言恒红（HEAD stash 对照实证，
+        // 2026-12-10 1.B⑯ 批顺带修）。过滤器功能面（active 命中 + keyword 内
+        // superseded 为 0）不变。
+        $superseded = $this->apiGet('/api/inspection/standards?'.http_build_query([
+            'keyword' => $seed['standard']->code, 'status' => 'superseded',
+        ]));
         $superseded->assertOk();
         $this->assertSame(0, $superseded->json('total'));
     }

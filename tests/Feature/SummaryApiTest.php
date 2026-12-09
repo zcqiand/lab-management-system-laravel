@@ -151,6 +151,27 @@ final class SummaryApiTest extends TestCase
     }
 
     #[Test]
+    public function stats_today_test_count_test_start_date_uses_local_calendar_day(): void
+    {
+        // 1.B⑯ 批顺带核查（rails/fastapi/springboot/aspnetcore 时区窗翻案同族）：
+        // test_start_date 是用户录入的业务日历日，比较基准必须本机今日；created_at 存
+        // UTC → 配 UTC 今日（gmdate）。修前两串都配 gmdate——+0800 机器 00:00-08:00 窗内
+        // test_start_date=本机今日的单必漏计。fixture：created_at 刻意给昨日 UTC、
+        // test_start_date 本机今日——窗内红、窗外绿（rails 先例，窗口敏感例在册）。
+        $before = $this->apiGet('/api/summary/stats')->assertOk()->json();
+
+        $this->createReceipt($this->reportNameCode, [
+            'flow_status' => 'archived',
+            'created_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400),
+            'test_start_date' => date('Y-m-d'),
+        ]);
+
+        $after = $this->apiGet('/api/summary/stats')->assertOk()->json();
+
+        $this->assertSame($before['todayTestCount'] + 1, $after['todayTestCount']);
+    }
+
+    #[Test]
     public function stats_tenant_scoping_other_tenant_sees_nothing(): void
     {
         $stats = $this->apiGet('/api/summary/stats', $this->otherTenantId())->assertOk()->json();

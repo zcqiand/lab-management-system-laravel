@@ -11,6 +11,7 @@ use App\Services\Auth\JwtService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\FakeSaasAuth;
 use Tests\Support\FakeSaasMe;
+use Tests\Support\TestJwt;
 use Tests\TestCase;
 
 // M00.F01/F02 + M01.F04/F05 认证域集成测试（镜像 lab rails test/integration/
@@ -294,6 +295,61 @@ final class AuthFlowTest extends TestCase
         $token = (new JwtService)->issueRefresh('USER-A', '');
 
         $this->postJson('/api/auth/refresh', ['refreshToken' => $token])->assertUnauthorized();
+    }
+
+    // ==== 1.B⑯② refresh 租户保留链（nextjs 6517279 / rails / fastapi / springboot / aspnetcore 镜像） ====
+
+    #[Test]
+    public function refresh_login_rt_embeds_selected_tenant(): void
+    {
+        $body = $this->loginAlice();
+
+        // 登录选定租户（demo availableTenants[0]）必须嵌进 RT claim——修前 claim 恒缺
+        $claims = (new JwtService)->verify($body['refreshToken'], JwtService::TYP_REFRESH);
+        $this->assertSame('TENANT-001', $claims['tenant_id'] ?? null);
+    }
+
+    #[Test]
+    public function refresh_prefers_authorization_header_claim(): void
+    {
+        // RT claim ten-saas-999（不在 refresh 快照）+ 过期 Authorization 头 claim ten-saas-1
+        // （FakeSaasMe refresh 快照首项）→ 头链胜（ignoreExpiration 验签）
+        $rt = (new JwtService)->issueRefresh('saas-u1', 'old-saas-rt', 'ten-saas-999');
+        $expiredHeader = TestJwt::sign([
+            'sub' => 'saas-u1', 'tenant_id' => 'ten-saas-1', 'typ' => 'access',
+            'iat' => time() - 7200, 'exp' => time() - 3600,
+        ]);
+
+        $response = $this->postJson(
+            '/api/auth/refresh',
+            ['refreshToken' => $rt],
+            $this->bearer($expiredHeader)
+        );
+
+        $response->assertOk();
+        $body = $response->json();
+        $this->assertSame('ten-saas-1', (new JwtService)->verify($body['token'])['tenant_id']);
+        $this->assertSame(
+            'ten-saas-1',
+            (new JwtService)->verify($body['refreshToken'], JwtService::TYP_REFRESH)['tenant_id']
+        );
+    }
+
+    #[Test]
+    public function refresh_ghost_claim_falls_back_to_snapshot_first(): void
+    {
+        // RT claim ghost（∉ refresh 快照）弃用 → 落快照首租户 ten-saas-1
+        $rt = (new JwtService)->issueRefresh('saas-u1', 'old-saas-rt', 'ten-saas-999');
+
+        $response = $this->postJson('/api/auth/refresh', ['refreshToken' => $rt]);
+
+        $response->assertOk();
+        $body = $response->json();
+        $this->assertSame('ten-saas-1', (new JwtService)->verify($body['token'])['tenant_id']);
+        $this->assertSame(
+            'ten-saas-1',
+            (new JwtService)->verify($body['refreshToken'], JwtService::TYP_REFRESH)['tenant_id']
+        );
     }
 
     // ==== SSO authorize / callback ====

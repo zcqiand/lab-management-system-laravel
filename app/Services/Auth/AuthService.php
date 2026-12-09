@@ -114,10 +114,17 @@ final class AuthService
     // === 刷新 token（M01.F05.I04） ===
 
     /**
+     * 1.B⑯② refresh 租户保留链（nextjs 6517279 / rails / fastapi / springboot / aspnetcore 镜像）：
+     * $authzHeader = Authorization 头（controller 透传）。保留链四步：
+     * ①头链 access claim（ignoreExpiration 验签，陈旧/异签/伪造静默跳过）
+     * ②RT tenant_id claim ③保留租户 ∈ 本链 membership 快照才生效（∉ 弃用）
+     * ④落快照首租户（空快照 claim 仍生效）。修前只读 RT claim 且 RT 不嵌租户
+     * ——每次刷新静默重置回快照首租户。
+     *
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    public function refresh(array $body): array
+    public function refresh(array $body, ?string $authzHeader = null): array
     {
         $token = self::str($body['refreshToken'] ?? null);
         if ($token === '') {
@@ -138,10 +145,52 @@ final class AuthService
         try {
             $t = $this->saasAuth->token('refresh_token', refreshToken: $saasRefresh);
 
-            return $this->hydrateAndSession(self::str($claims['tenant_id'] ?? null), $t);
+            return $this->hydrateAndSession($this->retainedTenant($claims, $authzHeader), $t);
         } catch (InvalidGrant|UnauthorizedClient $e) {
             throw new InvalidCredentials('saas refresh failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * 保留租户两链取值：①Authorization 头 access token 的 tenant_id claim
+     * （ignoreExpiration 验签——头可能已过期但 claim 仍可信；验签失败=异签/伪造，静默跳过）
+     * ②RT tenant_id claim。
+     *
+     * @param  array<string, mixed>  $rtClaims
+     */
+    private function retainedTenant(array $rtClaims, ?string $authzHeader): ?string
+    {
+        if (is_string($authzHeader) && str_starts_with($authzHeader, 'Bearer ')) {
+            try {
+                $tid = self::str(
+                    $this->tokenService->verify(trim(substr($authzHeader, 7)), 'access', true)['tenant_id'] ?? null
+                );
+                if ($tid !== '') {
+                    return $tid;
+                }
+            } catch (Throwable) { // 陈旧签名密钥/伪造头：静默跳过，落 RT claim 链
+            }
+        }
+
+        return self::presence(self::str($rtClaims['tenant_id'] ?? null));
+    }
+
+    /**
+     * 保留租户 ∈ 快照才生效（∉ 弃用）；无保留时落快照首租户（空快照原样）。
+     *
+     * @param  list<array{tenant_id: string, code: string, name: string, role_ids: list<string>}>  $tenants
+     */
+    private function refreshCurrent(?string $retained, array $tenants): ?string
+    {
+        if ($retained !== null && $tenants !== []
+            && ! in_array($retained, array_column($tenants, 'tenant_id'), true)) {
+            return $tenants[0]['tenant_id'];
+        }
+        if ($retained === null && $tenants !== []) {
+            return $tenants[0]['tenant_id'];
+        }
+
+        return $retained;
     }
 
     // === 登出（无状态 JWT，服务端无 session store） ===
@@ -421,7 +470,7 @@ final class AuthService
 
             $sessionTenantId = $callback
                 ? self::str($saasUser['currentTenantId'] ?? null)
-                : $tenantId;
+                : $this->refreshCurrent($tenantId, $tenants);
 
             return $this->session($labUser, $sessionTenantId, $tenants, self::presence($t['refreshToken'] ?? null));
         } catch (UpstreamUnavailable $e) {
@@ -492,7 +541,8 @@ final class AuthService
     private function session(array $user, ?string $tenantId, ?array $tenants, ?string $saasRefreshToken = null): array
     {
         $accessToken = $this->tokenService->issueAccess($user['id'], $tenantId);
-        $refreshToken = $this->tokenService->issueRefresh($user['id'], $saasRefreshToken ?? 'dev-placeholder');
+        // 1.B⑯②：新 RT 嵌已选租户（switch-tenant 后刷新不再被快照首租户冲掉）
+        $refreshToken = $this->tokenService->issueRefresh($user['id'], $saasRefreshToken ?? 'dev-placeholder', $tenantId);
         $useTenants = $tenants ?? $this->directoryTenants($user);
 
         return [

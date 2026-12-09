@@ -78,23 +78,31 @@ final class JwtService
     }
 
     // rails issue_refresh 镜像：内嵌 saas refresh token（rotate-once reload 链用）。
-    public function issueRefresh(string $userId, string $saasRefreshToken): string
+    // 1.B⑯② 三参重载把已选租户嵌进 RT tenant_id claim（login/callback/switch/refresh
+    // 全路径经 session() 到这里）；两参旧签名委托 null（存量兼容）。
+    public function issueRefresh(string $userId, string $saasRefreshToken, ?string $tenantId = null): string
     {
         $now = time();
-
-        return $this->encode(['sub' => $userId, 'saas_refresh_token' => $saasRefreshToken,
+        $claims = ['sub' => $userId, 'saas_refresh_token' => $saasRefreshToken,
             'iat' => $now, 'exp' => $now + $this->refreshTtl,
-            'typ' => self::TYP_REFRESH, 'iss' => $this->issuer]);
+            'typ' => self::TYP_REFRESH, 'iss' => $this->issuer];
+        if (is_string($tenantId) && $tenantId !== '') {
+            $claims['tenant_id'] = $tenantId;
+        }
+
+        return $this->encode($claims);
     }
 
     /**
      * 验签 + exp/iss/typ 校验（rails JWT.decode verify_expiration/verify_iss +
      * "unexpected typ" 镜像；lab 无 verify_aud）。header alg ≠ HS256 即拒（混淆攻击面）。
+     * $ignoreExpiration=true 跳过 exp 检查（签名/iss/typ 仍验）——1.B⑯② refresh 头链
+     * 消费「可能已过期」access token 的 tenant_id claim 用。
      * 无效抛 TokenExpired / TokenInvalid，由调用方（JwtGuard / 基座映射）统一转 401。
      *
      * @return array<string, mixed>
      */
-    public function verify(string $token, string $typ = self::TYP_ACCESS): array
+    public function verify(string $token, string $typ = self::TYP_ACCESS, bool $ignoreExpiration = false): array
     {
         $parts = explode('.', $token);
         if (count($parts) !== 3) {
@@ -122,7 +130,7 @@ final class JwtService
         if (! isset($payload['exp']) || ! is_int($payload['exp'])) {
             throw new TokenInvalid('missing exp claim');
         }
-        if (time() >= $payload['exp']) {
+        if (! $ignoreExpiration && time() >= $payload['exp']) {
             throw new TokenExpired('token expired');
         }
 

@@ -71,6 +71,30 @@ final class JwtTest extends TestCase
         (new JwtService)->verify((new JwtService)->issueRefresh('USER-A', 'saas-rt-1'));
     }
 
+    // ==== 1.B⑯② refresh 租户保留链 signer 面（nextjs 6517279 / rails / fastapi / springboot / aspnetcore 镜像） ====
+
+    #[Test]
+    public function issue_refresh_tenant_overload_and_verify_ignore_expiration(): void
+    {
+        $jwt = new JwtService;
+        // 三参 issueRefresh 嵌 tenant_id claim；两参旧签名不嵌（存量兼容）
+        $withTenant = $jwt->issueRefresh('USER-A', 'saas-rt-1', 'TENANT-001');
+        $this->assertSame('TENANT-001', $jwt->verify($withTenant, 'refresh')['tenant_id']);
+        $bare = $jwt->issueRefresh('USER-A', 'saas-rt-1');
+        $this->assertArrayNotHasKey('tenant_id', $jwt->verify($bare, 'refresh'));
+
+        // 过期 token：默认 verify 抛 TokenExpired；ignoreExpiration=true 返回 claims
+        // （签名/iss/typ 仍验）——refresh 头链消费过期 access 的 tenant_id claim 用
+        try {
+            $jwt->verify(TestJwt::expired());
+            $this->fail('expected TokenExpired');
+        } catch (TokenExpired) {
+            // expected
+        }
+        $claims = $jwt->verify(TestJwt::expired(), 'access', true);
+        $this->assertSame('TENANT-001', $claims['tenant_id']);
+    }
+
     // —— 无效面（expired / 签名 / alg 混淆 / 形状） ——
 
     #[Test]

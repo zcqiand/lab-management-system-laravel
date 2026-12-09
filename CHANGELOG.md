@@ -15,6 +15,30 @@
 
 ## [Unreleased]
 
+- fix(auth+summary): **1.B⑯ 三缺陷批② refresh 租户保留链（2026-12-10，六仓回放第五仓，nextjs 6517279 / rails c2e263b / fastapi 03aad82 / springboot 060d87a / aspnetcore 1844e5c 镜像）+ todayTestCount test_start_date 桶时区窗翻案 + m06 standard 过滤例库态假设修复**——
+  ①保留链：修前 RT 不嵌 tenant_id（`JwtService.issueRefresh` 两参，claim 恒缺）+ refresh 只读 RT
+  claim——每次刷新静默重置回快照首租户（switch-tenant 已选租户被冲掉）。四面修复：
+  `issueRefresh` 三参重载（tenantId 嵌 RT claim，两参委托 null 存量兼容）+ `verify` 三参
+  `$ignoreExpiration`（exp 检查包裹跳过，签名/iss/typ 仍验）+ `AuthService.refresh` 二参
+  （`retainedTenant`：链①头链 access claim ignoreExpiration 验签，陈旧/异签/伪造静默跳过 →
+  链②RT claim；`refreshCurrent` 在 `hydrateAndSession` 内做链③快照校验 ∉ 弃用落首租户，
+  空快照 claim 仍生效）+ `session()` 发 RT 即嵌已选租户（login/callback/switch/refresh 全路径）；
+  controller `Authorization` 头透传（refresh 匿名放行路由，jwt.guard 不挂，头不被 guard 层吃掉
+  ——无 springboot BearerTokenResolver 特有件）。②summary：`todayTestCount` 比较基准与渲染
+  同钟——created_at 存 UTC 配 UTC 今日（gmdate，原已正确），test_start_date 业务日历日改配
+  本机今日（date()）；修前两串都配 gmdate，+0800 机器 00:00-08:00 窗内 test_start_date 桶必漏计
+  （窗内红例 `stats_today_test_count_test_start_date_uses_local_calendar_day` 在册）。
+  ③m06 顺带修（bugfix 免人批）：`m06_f04_standard_list_filters_by_status` 全表
+  `status=superseded total==0` 断言对库态有全局假设——2026-12-09 lab_test 重灌后种子含旧版
+  superseded 行（标准版本漂移升版批），恒红；HEAD stash 对照实证与本批无关后，断言按 keyword
+  收窄到本测 seed（uniqCode 唯一），过滤器功能面不变。**兄弟仓同步清单**：同款全表 superseded
+  断言的栈（rails/fastapi/springboot/aspnetcore/go 的 standard list 过滤例）待排查。
+  **挂账人裁**：laravel 租户 claim 体系与家族分叉——family canonical（nextjs/aspnetcore）
+  JWT tenant_id claim 落 tenant_key（2026-10-20 人裁），laravel login/callback 仍落 saas
+  UUID 原值且无 resolveTenantKey helper（tenants[] code=key、tenant_id=原值仓内自洽）；
+  单点改 callback 会造成仓内 login/callback 两体系并存，须整体裁定后另批。TDD：JwtTest
+  一合并例 + AuthFlowTest 三新例红目击（3E+2F：RT claim 恒缺/ghost 落快照首不生效）→
+  整门 L0-L5 exit 0（含既有 summary/m06 例零回归）。
 - fix(consumer-stale): 五波 shared 摘列镜像回放——rails 正典对齐（2026-12-09 --all 真红修复批）：
   ① 0013 参数三键摘列：Parameters service/DTO 去 raw_name/canonical_name/method_text/aliases；
   ② 0007 对象↔专项链表：Objects 去 inspection_specialty_code 列写读，list 过滤/specialtyOf 走

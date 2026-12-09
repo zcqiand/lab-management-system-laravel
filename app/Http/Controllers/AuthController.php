@@ -54,7 +54,13 @@ final class AuthController extends Controller
 
     public function refresh(Request $request): JsonResponse
     {
-        return $this->renderCamel($this->service()->refresh($this->body($request)));
+        // 1.B⑯②：Authorization 头透传（保留链①头链 access claim；缺省 null 纯 RT 链）。
+        // refresh 是匿名放行路由，jwt.guard 不挂——头不会被 guard 层 401 吃掉（无 springboot
+        // 的 BearerTokenResolver 特有件），由 service 自行 ignoreExpiration 验签。
+        return $this->renderCamel($this->service()->refresh(
+            $this->body($request),
+            $request->headers->get('Authorization')
+        ));
     }
 
     // M01.F05.I02 — 返回 {authorizeUrl, state} 跳板（2026-08-29 收敛，服务端不预拿 code）。
