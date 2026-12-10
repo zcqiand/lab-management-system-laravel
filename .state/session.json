@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "project": "lab-management-system-laravel",
-  "current_task": "2026-12-09 --all 真红修复批：五波 shared 摘列消费仓回放收官（commit ffd4dba+6e038df 已推，gate EXIT=0）",
+  "current_task": "2026-12-10 租户 claim 体系对齐家族正典 tenant_key 收官（commit a787951，tag v0.2.5-20261210 已推，2026-10-20 人裁 / rails resolve_tenant_key 镜像；1.B⑯ 批②挂账人裁项①销账）",
   "done": [
-    "五波摘列镜像回放（ffd4dba）：objects 链表化/report_names ext_fields/param_interfaces V1/catalog 六裁定/calc V018+techreq V020",
-    "266 tests 绿，gate EXIT=0，已推远端（6e038df 补提交）"
+    "四面收口（a787951）：tenantsFrom 富化 tenant_id=code=tenantKey（miss 降级不变）+ 新增 resolveTenantKey（best-effort）+ login hoist loginTenantsWithNames（tenants 与会话 key 解析同源单链）+ hydrateAndSession callback 走 resolveTenantKey（nameById 单源传 snapshotMemberships）",
+    "保留链四面（1.B⑯②）语义不变——claim/快照同迁 key 域，refreshCurrent 快照校验、me/switch 消费口径自动随迁",
+    "实害面定性：业务库租户域=tenant_key（lab_dev samples/contracts 实值 acme），UUID claim 打业务面=过滤零命中",
+    "TDD：五处断言 key 域翻转红目击（27 例 5F 在册：login claim/tenants 键化、refresh 链 city 域、callback me currentTenantId）→ 27/27 绿 → 门 L0-L5 exit 0"
   ],
-  "next": "无挂账；本仓未受第六~八波影响（无 samples/test_records/summary 摘列面）",
+  "next": "无挂账；JWT claim/tenants[] 消费面全部 key 域（demo 目录 TENANT-00x 面不受影响——不在平台租户列表即降级原值）",
   "open_questions": [],
   "dont": [
+    "JWT tenant_id claim=tenant_key 非 saas UUID（对外交互用 key，2026-10-20 人裁）——新建认证面勿回退 UUID 原值",
+    "resolveTenantKey 是 best-effort：平台租户列表 miss/lookup 失败降级原标识，与 tenantsFrom 同款",
     "消费仓 42703 先 git log shared drizzle/ 查列是否被摘（consumer-stale），禁先动库",
     "复合 PK 模型 create 后别从 Eloquent 实例回读主键——业务码主键从请求参数直取"
   ],
-  "last_gate_passed_at": "2026-12-09"
+  "last_gate_passed_at": "2026-12-10"
 }
