@@ -96,17 +96,21 @@ final class AuthService
         // saas 4xx → 401 INVALID_CREDENTIALS（不透传）；5xx/不可达 → 502 SAAS_UNAVAILABLE。
         $saasLogin = $this->proxySaasLogin($username, $password);
         $saasUser = is_array($saasLogin['user'] ?? null) ? $saasLogin['user'] : [];
-        $tenants = $this->loginTenants($saasLogin, $saasUser);
+        // 平台租户名富化 hoist：tenants 映射与会话 tenant_key 解析同源（2026-10-20 人裁）
+        [$tenants, $nameById] = $this->loginTenantsWithNames($saasLogin, $saasUser);
         $user = $this->loginUser($saasLogin, $saasUser, $tenants);
         // 密码登录用户无 per-user saas refresh token → 仍用服务账号拉菜单快照
         // （REQ-2026-023 非目标，行为不动：失败不阻塞登录，miss 时 menus 503）
         $this->cacheMenusWithServiceAccount($user['id']);
         $this->membershipCache->put($user['id'], $tenants);
         $this->upsertLoginDirectory($saasUser, $user);
-        // lab 自家 JWT 重签（tenant_id=saas currentTenantId ?? 首租户）；
+        // lab 自家 JWT 重签（tenant_id=saas currentTenantId ?? 首租户 → tenant_key，
+        // 2026-10-20 人裁「对外交互用 key」，rails resolve_tenant_key 镜像）；
         // refresh 维持 dev-placeholder（session 第 4 参 null，不透传 saas refreshToken）
-        $currentTenantId = self::presence($saasLogin['currentTenantId'] ?? null)
-            ?? ($tenants[0]['tenant_id'] ?? null);
+        $currentTenantId = $this->resolveTenantKey(
+            self::presence($saasLogin['currentTenantId'] ?? null) ?? ($tenants[0]['tenant_id'] ?? null),
+            $nameById
+        );
 
         return $this->session($user, $currentTenantId, $tenants);
     }
@@ -371,22 +375,26 @@ final class AuthService
         }
     }
 
-    // 代理登录响应 → 租户列表：saas user 无 displayName、availableTenants 无租户名 →
-    // 瞬时持 accessToken 拉平台租户列表富化（best-effort，失败降级 name=tenantId）
+    // 代理登录响应 → 租户列表 + 名字映射成对产出（rails login_tenants_with_names 镜像，
+    // AbcSize 拆分：login 主体只消费结果）：saas user 无 displayName、availableTenants
+    // 无租户名 → 瞬时持 accessToken 拉平台租户列表富化（best-effort，失败降级 name=tenantId）
     /**
      * @param  array<string, mixed>  $saasLogin
      * @param  array<string, mixed>  $saasUser
-     * @return list<array{tenant_id: string, code: string, name: string, role_ids: list<string>}>
+     * @return array{0: list<array{tenant_id: string, code: string, name: string, role_ids: list<string>}>, 1: array<string, array<string, mixed>>}
      */
-    private function loginTenants(array $saasLogin, array $saasUser): array
+    private function loginTenantsWithNames(array $saasLogin, array $saasUser): array
     {
-        $available = $saasLogin['availableTenants'] ?? [];
-        $userId = self::presence($saasLogin['userId'] ?? null) ?? self::str($saasUser['id'] ?? null);
-
-        return $this->tenantsFromLogin(
-            is_array($available) ? $available : [],
-            $this->fetchTenantNames($userId !== '' ? $userId : null, self::presence($saasLogin['accessToken'] ?? null))
+        $nameById = $this->fetchTenantNames(
+            self::presence($saasLogin['userId'] ?? null) ?? self::presence(self::str($saasUser['id'] ?? null)),
+            self::presence($saasLogin['accessToken'] ?? null)
         );
+        $available = $saasLogin['availableTenants'] ?? [];
+
+        return [
+            $this->tenantsFromLogin(is_array($available) ? $available : [], $nameById),
+            $nameById,
+        ];
     }
 
     // REQ-2026-023 live 回归（2026-10-11 五目标 401 指纹）：密码登录用户落
@@ -466,10 +474,18 @@ final class AuthService
             $labUser = $this->upsertLabUser($saasUser);
             $this->cacheMenus($labUser['id'], self::presence($t['accessToken'] ?? null));
             $this->directory->setSaasRefreshToken($labUser['id'], self::str($t['refreshToken'] ?? null));
-            $tenants = $this->snapshotMemberships($labUser['id'], self::presence($t['accessToken'] ?? null));
+            // 名字映射 hoist：快照与会话 tenant_key 解析同源（2026-10-20 人裁，rails 镜像）
+            $nameById = $this->fetchTenantNames($labUser['id'], self::presence($t['accessToken'] ?? null));
+            $tenants = $this->snapshotMemberships(
+                $labUser['id'],
+                self::presence($t['accessToken'] ?? null),
+                $nameById
+            );
 
+            // callback（SSO）路径 current 租户经 tenant_key 解析（2026-10-20 人裁）；
+            // refresh 路径走保留链租户收敛
             $sessionTenantId = $callback
-                ? self::str($saasUser['currentTenantId'] ?? null)
+                ? $this->resolveTenantKey(self::str($saasUser['currentTenantId'] ?? null), $nameById)
                 : $this->refreshCurrent($tenantId, $tenants);
 
             return $this->session($labUser, $sessionTenantId, $tenants, self::presence($t['refreshToken'] ?? null));
@@ -499,13 +515,15 @@ final class AuthService
         );
     }
 
-    // memberships 快照 + 平台租户名富化，进缓存（me() 的 SSO 租户体系数据源）
+    // memberships 快照 + 平台租户名富化，进缓存（me() 的 SSO 租户体系数据源）；
+    // nameById 可由调用方 hoist 传入（hydrateAndSession 单源）
     /**
+     * @param  array<string, array<string, mixed>>|null  $nameById
      * @return list<array{tenant_id: string, code: string, name: string, role_ids: list<string>}>
      */
-    private function snapshotMemberships(string $userId, ?string $saasAccessToken): array
+    private function snapshotMemberships(string $userId, ?string $saasAccessToken, ?array $nameById = null): array
     {
-        $nameById = $this->fetchTenantNames($userId, $saasAccessToken);
+        $nameById ??= $this->fetchTenantNames($userId, $saasAccessToken);
         $tenants = $this->tenantsFrom($this->saasMe->listMyTenants(self::str($saasAccessToken)), $nameById);
         $this->membershipCache->put($userId, $tenants);
 
@@ -562,7 +580,8 @@ final class AuthService
         return $this->directory->tenantsOf($user['username']);
     }
 
-    // memberships → MyTenant 形状；名字富化 miss 降级 code=name=tenantId（切租户器不空）
+    // memberships → MyTenant 形状；命中富化 tenant_id=code=tenantKey（2026-10-20 tenant_key
+    // 人裁）/name=真名；miss 降级原 tenantId（切租户器不空）
     /**
      * @param  list<array<string, mixed>>  $memberships
      * @param  array<string, array<string, mixed>>  $nameById
@@ -575,15 +594,28 @@ final class AuthService
             $tenantId = self::str($m['tenantId'] ?? null);
             $t = $nameById[$tenantId] ?? [];
             $roleIds = $m['roleIds'] ?? [];
+            $tid = self::presence(self::str($t['tenantKey'] ?? null)) ?? $tenantId;
             $tenants[] = [
-                'tenant_id' => $tenantId,
-                'code' => self::presence(self::str($t['tenantKey'] ?? null)) ?? $tenantId,
+                'tenant_id' => $tid,
+                'code' => $tid,
                 'name' => self::presence(self::str($t['name'] ?? null)) ?? $tenantId,
                 'role_ids' => is_array($roleIds) ? array_values($roleIds) : [],
             ];
         }
 
         return $tenants;
+    }
+
+    // 2026-10-20 tenant_key 人裁：对外交互用 key，不用 UUID。平台租户列表命中且 tenantKey
+    // 非空 → tenantKey；miss/lookup 失败降级原标识（与 tenantsFrom 同款 best-effort 语义）。
+    /**
+     * @param  array<string, array<string, mixed>>  $nameById
+     */
+    private function resolveTenantKey(?string $saasTenantId, array $nameById): ?string
+    {
+        $t = $nameById[$saasTenantId ?? ''] ?? [];
+
+        return self::presence(self::str($t['tenantKey'] ?? null)) ?? $saasTenantId;
     }
 
     // 失败只 warn 返空（best-effort，不阻塞登录；名字降级 tenantId）

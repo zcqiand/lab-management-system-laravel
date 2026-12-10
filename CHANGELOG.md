@@ -15,6 +15,22 @@
 
 ## [Unreleased]
 
+- fix(auth): **租户 claim 体系对齐家族正典 tenant_key（2026-12-10 人批「两项待人裁
+  按推荐推进，与 nextjs 对齐」，2026-10-20 tenant_key 人裁 / rails resolve_tenant_key
+  正典镜像；1.B⑯ 批②挂账人裁项①销账）**——修前本仓 login/callback 签发 JWT
+  tenant_id=saas UUID 原值（业务库租户域=tenant_key（lab_dev samples/contracts 实值
+  `acme`），UUID claim 打业务面=过滤零命中），与 rails/nextjs 体系分叉。四面收口：
+  ①`tenantsFrom` 富化改 tenant_id=code=tenantKey（miss 降级原 tenantId 不变）；
+  ②新增 `resolveTenantKey`（平台租户列表命中且 tenantKey 非空 → tenantKey，miss/
+  lookup 失败降级原标识，rails 同款 best-effort）；③login 名字映射 hoist
+  `loginTenantsWithNames`（tenants 与会话 tenant_key 解析同源单链），会话租户=
+  resolveTenantKey(currentTenantId ?? 首租户)；④`hydrateAndSession` callback（SSO）
+  分支 current=resolveTenantKey(whoami currentTenantId)，nameById hoist 单源传
+  snapshotMemberships。保留链四面（1.B⑯②）语义不变——claim/快照同迁 key 域，
+  refreshCurrent 快照校验、me/switch 消费口径自动随迁。TDD：五处断言 key 域翻转
+  红目击（27 例 5F 在册：login claim/tenants 键化、refresh 链 city 域、callback
+  me currentTenantId）→ 实现 → 27/27 绿 → 门 L0-L5 exit 0。
+
 - fix(auth+summary): **1.B⑯ 三缺陷批② refresh 租户保留链（2026-12-10，六仓回放第五仓，nextjs 6517279 / rails c2e263b / fastapi 03aad82 / springboot 060d87a / aspnetcore 1844e5c 镜像）+ todayTestCount test_start_date 桶时区窗翻案 + m06 standard 过滤例库态假设修复**——
   ①保留链：修前 RT 不嵌 tenant_id（`JwtService.issueRefresh` 两参，claim 恒缺）+ refresh 只读 RT
   claim——每次刷新静默重置回快照首租户（switch-tenant 已选租户被冲掉）。四面修复：

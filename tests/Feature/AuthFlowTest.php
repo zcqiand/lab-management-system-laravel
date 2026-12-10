@@ -118,18 +118,19 @@ final class AuthFlowTest extends TestCase
         $this->assertSame('saas-u-alice', $body['user']['id']);
         $this->assertSame('alice', $body['user']['username']);
         $this->assertSame('admin', $body['user']['roleCode']);
-        // tenants 四字段 + 富化真名/tenantKey；miss 降级 tenantId
+        // tenants 四字段 + 富化真名/tenantKey（2026-10-20 tenant_key 人裁：
+        // tenant_id=code=tenantKey）；miss 降级 tenantId
         $this->assertCount(2, $body['tenants']);
-        $this->assertSame('ten-saas-1', $body['tenants'][0]['tenantId']);
+        $this->assertSame('city', $body['tenants'][0]['tenantId']);
         $this->assertSame('city', $body['tenants'][0]['code']);
         $this->assertSame('市检测中心', $body['tenants'][0]['name']);
         $this->assertSame('ten-saas-2', $body['tenants'][1]['code']);
         $this->assertSame('ten-saas-2', $body['tenants'][1]['name']);
-        // lab 自家 JWT 重签：可验签，sub=saas id，tenant_id=首租户；
+        // lab 自家 JWT 重签：可验签，sub=saas id，tenant_id=tenant_key（resolveTenantKey）；
         // refresh 维持 dev-placeholder（不透传 saas refreshToken）
         $claims = (new JwtService)->verify($body['token']);
         $this->assertSame('saas-u-alice', $claims['sub']);
-        $this->assertSame('ten-saas-1', $claims['tenant_id']);
+        $this->assertSame('city', $claims['tenant_id']);
         $refreshClaims = (new JwtService)->verify($body['refreshToken'], JwtService::TYP_REFRESH);
         $this->assertSame('dev-placeholder', $refreshClaims['saas_refresh_token']);
     }
@@ -267,10 +268,10 @@ final class AuthFlowTest extends TestCase
         $this->assertSame('city', $body['tenants'][0]['code']);
         $this->assertSame('市检测中心', $body['tenants'][0]['name']);
         $this->assertSame('saas-u1', $body['user']['id']);
-        // me() 走 SSO 租户体系（快照命中），currentTenantId 取快照首项
+        // me() 走 SSO 租户体系（快照命中），currentTenantId 取快照首项（key 域）
         $me = $this->getJson('/api/auth/me', $this->bearer($body['token']));
         $me->assertOk();
-        $this->assertSame('ten-saas-1', $me->json('currentTenantId'));
+        $this->assertSame('city', $me->json('currentTenantId'));
         $this->assertCount(2, $me->json('tenants'));
         $this->assertNotSame($stubToken, $body['refreshToken']);
     }
@@ -312,11 +313,11 @@ final class AuthFlowTest extends TestCase
     #[Test]
     public function refresh_prefers_authorization_header_claim(): void
     {
-        // RT claim ten-saas-999（不在 refresh 快照）+ 过期 Authorization 头 claim ten-saas-1
-        // （FakeSaasMe refresh 快照首项）→ 头链胜（ignoreExpiration 验签）
+        // RT claim ten-saas-999（不在 refresh 快照）+ 过期 Authorization 头 claim city
+        // （refresh 快照首项 ten-saas-1 的 tenant_key，key 域）→ 头链胜（ignoreExpiration 验签）
         $rt = (new JwtService)->issueRefresh('saas-u1', 'old-saas-rt', 'ten-saas-999');
         $expiredHeader = TestJwt::sign([
-            'sub' => 'saas-u1', 'tenant_id' => 'ten-saas-1', 'typ' => 'access',
+            'sub' => 'saas-u1', 'tenant_id' => 'city', 'typ' => 'access',
             'iat' => time() - 7200, 'exp' => time() - 3600,
         ]);
 
@@ -328,9 +329,9 @@ final class AuthFlowTest extends TestCase
 
         $response->assertOk();
         $body = $response->json();
-        $this->assertSame('ten-saas-1', (new JwtService)->verify($body['token'])['tenant_id']);
+        $this->assertSame('city', (new JwtService)->verify($body['token'])['tenant_id']);
         $this->assertSame(
-            'ten-saas-1',
+            'city',
             (new JwtService)->verify($body['refreshToken'], JwtService::TYP_REFRESH)['tenant_id']
         );
     }
@@ -338,16 +339,16 @@ final class AuthFlowTest extends TestCase
     #[Test]
     public function refresh_ghost_claim_falls_back_to_snapshot_first(): void
     {
-        // RT claim ghost（∉ refresh 快照）弃用 → 落快照首租户 ten-saas-1
+        // RT claim ghost（∉ refresh 快照）弃用 → 落快照首租户（ten-saas-1 的 tenant_key）
         $rt = (new JwtService)->issueRefresh('saas-u1', 'old-saas-rt', 'ten-saas-999');
 
         $response = $this->postJson('/api/auth/refresh', ['refreshToken' => $rt]);
 
         $response->assertOk();
         $body = $response->json();
-        $this->assertSame('ten-saas-1', (new JwtService)->verify($body['token'])['tenant_id']);
+        $this->assertSame('city', (new JwtService)->verify($body['token'])['tenant_id']);
         $this->assertSame(
-            'ten-saas-1',
+            'city',
             (new JwtService)->verify($body['refreshToken'], JwtService::TYP_REFRESH)['tenant_id']
         );
     }
@@ -396,10 +397,10 @@ final class AuthFlowTest extends TestCase
         $this->assertSame('saas-u1', $body['user']['id']);
         $this->assertSame('bob@lab.dev', $body['user']['username']);
         $this->assertSame('市检测中心', $body['tenants'][0]['name']);
-        // me() 走 SSO 体系：membership 快照命中（回调整时已填充）
+        // me() 走 SSO 体系：membership 快照命中（回调整时已填充）；current=tenant_key（人裁）
         $me = $this->getJson('/api/auth/me', $this->bearer($body['token']));
         $me->assertOk();
-        $this->assertSame('ten-saas-1', $me->json('currentTenantId'));
+        $this->assertSame('city', $me->json('currentTenantId'));
     }
 
     #[Test]
