@@ -1,6 +1,6 @@
 <?php
 
-// 120 条契约路由（真源 = generated/api_manifest.json；suite-hard-rules §4：
+// 133 条契约路由（真源 = generated/api_manifest.json；suite-hard-rules §4：
 // API 面只认 shared 契约生成物，禁手写契约外面）。Task 3 路由壳：controller
 // action 一律 501 占位，业务实装在后续 tag 任务逐个替换，路由面从本批起钉死。
 //
@@ -12,6 +12,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CalculationMethodsController;
 use App\Http\Controllers\ContractsController;
 use App\Http\Controllers\FrontendBindMetaController;
+use App\Http\Controllers\GenStubsController;
 use App\Http\Controllers\InspectionCatalogController;
 use App\Http\Controllers\InspectionDictionaryController;
 use App\Http\Controllers\ParamInterfacesController;
@@ -36,6 +37,10 @@ Route::middleware('jwt.guard')->group(function (): void {
     Route::get('/api/auth/permissions', [AuthController::class, 'getPermissions']);
     Route::post('/api/auth/logout', [AuthController::class, 'logout']);
     Route::post('/api/auth/switch-tenant', [AuthController::class, 'switchTenant']);
+
+    // —— calc 计算求值（占位壳 GenStubsController，业务实装后续切片替换）（2 条）——
+    Route::post('/api/calc/evaluate', [GenStubsController::class, 'evaluateCalc']);
+    Route::get('/api/calc/records/{recordId}', [GenStubsController::class, 'getCalcRecord']);
 
     // —— calculation-methods 计算方法（复合 PK object×parameter）（5 条）——
     Route::post('/api/calculation-methods', [CalculationMethodsController::class, 'createCalculationMethod']);
@@ -112,6 +117,11 @@ Route::middleware('jwt.guard')->group(function (): void {
     Route::get('/api/param-interfaces/{code}', [ParamInterfacesController::class, 'getParamInterface']);
     Route::put('/api/param-interfaces/{code}', [ParamInterfacesController::class, 'updateParamInterface']);
 
+    // —— print 打印模板渲染（占位壳 GenStubsController，业务实装后续切片替换）（3 条）——
+    Route::post('/api/print/render', [GenStubsController::class, 'renderPrint']);
+    Route::get('/api/print/templates', [GenStubsController::class, 'listPrintTemplates']);
+    Route::get('/api/print/templates/{code}/schema', [GenStubsController::class, 'getPrintTemplateSchema']);
+
     // —— receipts 委托接收/流程动作（M06 七态流转）（14 条）——
     Route::post('/api/receipts/approve/act', [ReceiptsController::class, 'actFlowApprove']);
     Route::post('/api/receipts/archived/act', [ReceiptsController::class, 'actFlowArchived']);
@@ -127,6 +137,16 @@ Route::middleware('jwt.guard')->group(function (): void {
     Route::get('/api/receipts/{id}', [ReceiptsController::class, 'getReceipt']);
     Route::get('/api/receipts/{id}/history', [ReceiptsController::class, 'getReceiptHistory']);
     Route::put('/api/receipts/{id}', [ReceiptsController::class, 'updateReceipt']);
+
+    // —— report-name-interfaces 报告名称接口链（占位壳 GenStubsController，业务实装后续切片替换）（8 条）——
+    Route::post('/api/report-name-interfaces', [GenStubsController::class, 'createReportNameInterface']);
+    Route::post('/api/report-name-interfaces/links', [GenStubsController::class, 'linkReportNameInterface']);
+    Route::get('/api/report-name-interfaces/links', [GenStubsController::class, 'listReportNameInterfaceLinks']);
+    Route::get('/api/report-name-interfaces', [GenStubsController::class, 'listReportNameInterfaces']);
+    Route::delete('/api/report-name-interfaces/links', [GenStubsController::class, 'unlinkReportNameInterface']);
+    Route::delete('/api/report-name-interfaces/{code}', [GenStubsController::class, 'deleteReportNameInterface']);
+    Route::get('/api/report-name-interfaces/{code}', [GenStubsController::class, 'getReportNameInterface']);
+    Route::put('/api/report-name-interfaces/{code}', [GenStubsController::class, 'updateReportNameInterface']);
 
     // —— report-names 报告名称 + links（object/parameter/standard）（14 条）——
     Route::post('/api/report-names', [ReportNamesController::class, 'createReportName']);

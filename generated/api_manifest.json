@@ -107,6 +107,28 @@
         },
         {
             "method": "POST",
+            "operationId": "Calc_evaluateCalc",
+            "path": "/api/calc/evaluate",
+            "requestSchema": "CalcEvaluateRequest",
+            "requiredFields": [
+                "parameterCode",
+                "judgmentStandardCode",
+                "contexts"
+            ],
+            "responseSchema": "CalcEvaluationResult",
+            "tag": "calc"
+        },
+        {
+            "method": "GET",
+            "operationId": "Calc_getCalcRecord",
+            "path": "/api/calc/records/{recordId}",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": "CalcEvaluationResult",
+            "tag": "calc"
+        },
+        {
+            "method": "POST",
             "operationId": "CalculationMethods_createCalculationMethod",
             "path": "/api/calculation-methods",
             "requestSchema": "CreateCalculationMethodRequest",
@@ -392,9 +414,7 @@
             "requestSchema": "CreateInspectionParameterRequest",
             "requiredFields": [
                 "code",
-                "name",
-                "rawName",
-                "canonicalName"
+                "name"
             ],
             "responseSchema": "InspectionParameter",
             "tag": "inspection-dictionary"
@@ -666,8 +686,7 @@
             "path": "/api/param-interfaces",
             "requestSchema": "CreateParamInterfaceRequest",
             "requiredFields": [
-                "code",
-                "componentPath"
+                "code"
             ],
             "responseSchema": "ParamInterface",
             "tag": "param-interfaces"
@@ -737,6 +756,36 @@
             "requiredFields": [],
             "responseSchema": "ParamInterface",
             "tag": "param-interfaces"
+        },
+        {
+            "method": "GET",
+            "operationId": "Print_getPrintTemplateSchema",
+            "path": "/api/print/templates/{code}/schema",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": "PrintTemplateSchema",
+            "tag": "print"
+        },
+        {
+            "method": "GET",
+            "operationId": "Print_listPrintTemplates",
+            "path": "/api/print/templates",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": null,
+            "tag": "print"
+        },
+        {
+            "method": "POST",
+            "operationId": "Print_renderPrint",
+            "path": "/api/print/render",
+            "requestSchema": "PrintRenderRequest",
+            "requiredFields": [
+                "templateCode",
+                "fields"
+            ],
+            "responseSchema": null,
+            "tag": "print"
         },
         {
             "method": "POST",
@@ -899,6 +948,83 @@
             "requiredFields": [],
             "responseSchema": "SampleReceipt",
             "tag": "receipts"
+        },
+        {
+            "method": "POST",
+            "operationId": "ReportNameInterfaces_createReportNameInterface",
+            "path": "/api/report-name-interfaces",
+            "requestSchema": "CreateReportNameInterfaceRequest",
+            "requiredFields": [
+                "code"
+            ],
+            "responseSchema": "ReportNameInterface",
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "DELETE",
+            "operationId": "ReportNameInterfaces_deleteReportNameInterface",
+            "path": "/api/report-name-interfaces/{code}",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": null,
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "GET",
+            "operationId": "ReportNameInterfaces_getReportNameInterface",
+            "path": "/api/report-name-interfaces/{code}",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": "ReportNameInterface",
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "POST",
+            "operationId": "ReportNameInterfaces_linkReportNameInterface",
+            "path": "/api/report-name-interfaces/links",
+            "requestSchema": "ReportNameInterfaceLink",
+            "requiredFields": [
+                "reportNameCode",
+                "reportNameInterfaceCode"
+            ],
+            "responseSchema": null,
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "GET",
+            "operationId": "ReportNameInterfaces_listReportNameInterfaceLinks",
+            "path": "/api/report-name-interfaces/links",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": null,
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "GET",
+            "operationId": "ReportNameInterfaces_listReportNameInterfaces",
+            "path": "/api/report-name-interfaces",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": null,
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "DELETE",
+            "operationId": "ReportNameInterfaces_unlinkReportNameInterface",
+            "path": "/api/report-name-interfaces/links",
+            "requestSchema": null,
+            "requiredFields": [],
+            "responseSchema": null,
+            "tag": "report-name-interfaces"
+        },
+        {
+            "method": "PUT",
+            "operationId": "ReportNameInterfaces_updateReportNameInterface",
+            "path": "/api/report-name-interfaces/{code}",
+            "requestSchema": "UpdateReportNameInterfaceRequest",
+            "requiredFields": [],
+            "responseSchema": "ReportNameInterface",
+            "tag": "report-name-interfaces"
         },
         {
             "method": "POST",

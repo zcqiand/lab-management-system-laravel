@@ -15,6 +15,7 @@
 
 ## [Unreleased]
 
+- chore(shared): 同步契约镜像——四码表 tenantId 摘键 + models 中文 @doc 补齐（shared 8546aa6..4d42191 随批）；随批计划外补齐：本仓生成区自多批前未回放，regen 追出 13 op 新增（calc evaluate/records ×2、print ×3、report-name-interfaces ×8）——GenStubsController 501 NOT_IMPLEMENTED 占位壳先钉路由面（go 仓同波 gen_stubs_impl.go 先例），业务实装后续切片逐个替换
 - fix(auth): **租户 claim 体系对齐家族正典 tenant_key（2026-12-10 人批「两项待人裁
   按推荐推进，与 nextjs 对齐」，2026-10-20 tenant_key 人裁 / rails resolve_tenant_key
   正典镜像；1.B⑯ 批②挂账人裁项①销账）**——修前本仓 login/callback 签发 JWT
