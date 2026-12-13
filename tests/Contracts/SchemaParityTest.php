@@ -3,26 +3,7 @@
 namespace Tests\Contracts;
 
 use App\Models\Contract;
-use App\Models\InspectionBrand;
-use App\Models\InspectionCalculationMethod;
-use App\Models\InspectionGrade;
-use App\Models\InspectionModel;
-use App\Models\InspectionObject;
-use App\Models\InspectionObjectParameter;
-use App\Models\InspectionObjectReportName;
-use App\Models\InspectionObjectStandard;
-use App\Models\InspectionParameter;
-use App\Models\InspectionParamInterface;
-use App\Models\InspectionParamInterfaceLink;
 use App\Models\InspectionReportName;
-use App\Models\InspectionReportNameParameter;
-use App\Models\InspectionReportNameStandard;
-use App\Models\InspectionSpec;
-use App\Models\InspectionSpecialty;
-use App\Models\InspectionSpecialtyObject;
-use App\Models\InspectionStandard;
-use App\Models\InspectionStandardParameter;
-use App\Models\InspectionTechnicalRequirement;
 use App\Models\Sample;
 use App\Models\SampleReceipt;
 use App\Models\TestRecord;
@@ -48,32 +29,12 @@ final class SchemaParityTest extends TestCase
         TestRecord::class,
     ];
 
-    /** code 主键字典表 */
+    /** code 主键字典表。REQ-2026-044 批②（ADR-0061 2026-12-13 人裁）：M06/M04 摘面
+     * ——域模型随接口面退役，InspectionReportName 保留（B3 窄读：receipts_category_fk
+     * 父行 + summary MaterialRates 材料映射）。复合 PK junction 模型同批退役；复合 PK
+     * 模型回归时恢复 array<class-string, list<string>> 映射并在循环中恢复 ?? 查表。 */
     private const CODE_PK_MODELS = [
-        InspectionBrand::class,
-        InspectionGrade::class,
-        InspectionModel::class,
-        InspectionSpec::class,
-        InspectionSpecialty::class,
-        InspectionObject::class,
-        InspectionParameter::class,
-        InspectionStandard::class,
         InspectionReportName::class,
-        InspectionParamInterface::class,
-    ];
-
-    /** @var array<class-string<Model>, list<string>> 复合主键 junction 表（无 id 列，shared 复合 pk；真源 = information_schema 约束） */
-    private const COMPOSITE_PK_MODELS = [
-        InspectionCalculationMethod::class => ['inspection_object_code', 'inspection_parameter_code'],
-        InspectionSpecialtyObject::class => ['inspection_specialty_code', 'inspection_object_code'],
-        InspectionObjectParameter::class => ['inspection_object_code', 'inspection_parameter_code'],
-        InspectionObjectStandard::class => ['inspection_object_code', 'inspection_standard_code', 'role'],
-        InspectionStandardParameter::class => ['inspection_standard_code', 'inspection_parameter_code'],
-        InspectionObjectReportName::class => ['inspection_object_code', 'report_name_code'],
-        InspectionReportNameParameter::class => ['report_name_code', 'inspection_parameter_code'],
-        InspectionReportNameStandard::class => ['report_name_code', 'inspection_standard_code', 'role'],
-        InspectionParamInterfaceLink::class => ['inspection_parameter_code', 'param_interface_code'],
-        InspectionTechnicalRequirement::class => ['inspection_object_code', 'inspection_parameter_code', 'judgment_standard_code'],
     ];
 
     #[Test]
@@ -89,8 +50,9 @@ final class SchemaParityTest extends TestCase
                 "{$modelClass} -> {$table} does not exist in test DB"
             );
 
-            $pkColumns = self::COMPOSITE_PK_MODELS[$modelClass]
-                ?? [$model->getKeyName()];
+            // M06/M04 摘面后本仓无在册复合 PK 模型（junction 域随 shared 契约退役）；
+            // 复合 PK 模型回归时在此恢复 array<class-string, list<string>> 映射。
+            $pkColumns = [$model->getKeyName()];
             foreach ($pkColumns as $column) {
                 self::assertTrue(
                     Schema::hasColumn($table, $column),
@@ -142,7 +104,6 @@ final class SchemaParityTest extends TestCase
         return [
             ...self::UUID_PK_MODELS,
             ...self::CODE_PK_MODELS,
-            ...array_keys(self::COMPOSITE_PK_MODELS),
         ];
     }
 }

@@ -15,6 +15,7 @@
 
 ## [Unreleased]
 
+- feat(contract)!: **M06/M04 接口面摘除——检测能力/基础数据全域收敛 rules 仓**（REQ-2026-044 批②，ADR-0061 2026-12-13 人裁）：本仓摘 86 条路由（routes/api.php 133→47，与 generated/api_manifest.json 47 op 1:1），摘面清单：6 控制器（CalculationMethods/InspectionCatalog/InspectionDictionary/ParamInterfaces/ReportNames/TechnicalRequirements）+ 6 服务目录（CalculationMethod/Catalog/InspectionDictionary/ParamInterface/ReportNames/TechnicalRequirement）+ 20 手写 Inspection* 模型 + 21 Generated 域模型退役（**InspectionReportName 双件保留=B3 窄读**：receipts_category_fk 父行 + summary MaterialRates 材料映射）+ tests/Feature 六件 + UpdateFields trait（孤儿）+ LabSupport::seedDictionary（零调用者随删）。GenStubsController 收缩为 print ×3（calc ×2/report-name-interfaces ×8 随摘面退役）；TestRecordsApiTest createParameter 改 raw SQL 直插（fastapi 批② _mk_parameter 同款形状——模型退役但 test_records FK 父表仍在库）；SchemaParityTest 收缩（CODE_PK_MODELS 留 InspectionReportName、COMPOSITE_PK_MODELS 清空注释挂账）。gen-shared.sh 重跑幂等核绿（manifest 47 op）。全门 L0-L5 exit 0。**镜像废弃提案 72 行 staged 待人 --approve**（废弃属人裁项）。兄弟仓同步清单：go/django 同批照单回放（同批推进中）。
 - chore(shared): 同步契约镜像——四码表 tenantId 摘键 + models 中文 @doc 补齐（shared 8546aa6..4d42191 随批）；随批计划外补齐：本仓生成区自多批前未回放，regen 追出 13 op 新增（calc evaluate/records ×2、print ×3、report-name-interfaces ×8）——GenStubsController 501 NOT_IMPLEMENTED 占位壳先钉路由面（go 仓同波 gen_stubs_impl.go 先例），业务实装后续切片逐个替换
 - fix(auth): **租户 claim 体系对齐家族正典 tenant_key（2026-12-10 人批「两项待人裁
   按推荐推进，与 nextjs 对齐」，2026-10-20 tenant_key 人裁 / rails resolve_tenant_key

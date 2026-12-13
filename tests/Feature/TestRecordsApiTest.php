@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Models\InspectionParameter;
 use App\Models\InspectionReportName;
 use App\Models\TestRecord;
 use App\Support\Time;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\LabSupport;
 use Tests\TestCase;
@@ -214,13 +214,17 @@ final class TestRecordsApiTest extends TestCase
 
     private function createParameter(): string
     {
+        // REQ-2026-044 批②（ADR-0061）：InspectionParameter 模型随 M06/M04 摘面退役，
+        // 但 test_records 表 FK（inspection_parameters）仍在库——父行 raw SQL 直插
+        // （fastapi 批② _mk_parameter 同款形状）。
         $now = Time::nowIso();
-        $parameter = InspectionParameter::query()->create([
-            'code' => $this->uniqCode('IP-T'), 'name' => '参数-'.bin2hex(random_bytes(3)),
-            'created_at' => $now, 'updated_at' => $now,
+        $code = $this->uniqCode('IP-T');
+        DB::table('inspection_parameters')->insert([
+            'code' => $code, 'name' => '参数-'.bin2hex(random_bytes(3)),
+            'sort_order' => 0, 'created_at' => $now, 'updated_at' => $now,
         ]);
 
-        return (string) $parameter->code;
+        return $code;
     }
 
     private function createContractApi(): string
