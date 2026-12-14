@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "approved": false,
+  "base_sha": "daf3e93ab8dcf155",
+  "summary": "REQ-2026-044 批② 树镜像 descope——M06.F07.I08 行 marker 措辞订正（去多插的 2026-12-13，对齐变换脚本 canonical marker；ADR-0061 人裁凭证，sibling 同步批）",
+  "changes": [
+    {
+      "id": "M06.F07.I08",
+      "action": "变更",
+      "reason": "REQ-2026-044 批② 树镜像 descope——HUNK 11 转录事故收尾订正（ADR-0061 人裁凭证）"
+    }
+  ],
+  "sync_files": [],
+  "applied_at": "2026-12-14T14:07:58+0800"
+}
