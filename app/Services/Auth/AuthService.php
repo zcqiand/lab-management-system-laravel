@@ -57,12 +57,16 @@ final class AuthService
 
     private function __construct()
     {
-        $this->directory = new UserDirectory;
+        // 身份链持久层（2026-12-15 STRUCT-RED 修复）：artisan serve 是 shared-nothing
+        // （类静态 per request 重建），目录/快照必须落文件才能跨请求——否则 login 落的
+        // upsert/快照到 /me 已蒸发 → 401 unknown user（CT auth-me/auth-write 实付）。
+        $store = new AuthStateStore;
+        $this->directory = new UserDirectory($store);
         $this->saasAuth = new SaasAuthClient;
         $this->saasMe = new SaasMeClient;
         $this->tokenService = new JwtService;
-        $this->menuCache = new SnapshotCache;
-        $this->membershipCache = new SnapshotCache;
+        $this->menuCache = new SnapshotCache(durable: $store, bucket: 'menu-snapshots');
+        $this->membershipCache = new SnapshotCache(durable: $store, bucket: 'membership-snapshots');
         $this->menuMapper = new SaasMenuMapper;
     }
 
@@ -399,8 +403,10 @@ final class AuthService
 
     // REQ-2026-023 live 回归（2026-10-11 五目标 401 指纹）：密码登录用户落
     // directory（镜像 upsert_lab_user 链）——me/switch_tenant 的 resolve_user
-    // 按 sub=saas user id 解析，不落目录必 unknown user 401。email 缺失降级
-    // username 作 upsert 键（ADR-0008 同款 email 桥接约定）。
+    // 按 sub=saas user id 解析，不落目录必 unknown user 401。5.120 家族裁定
+    // （springboot 镜像，CT 627/628 指纹）：upsert 第二参兼作键与 username——
+    // 首选 username（login/me 自洽），email 缺失才降级；email-first 曾让 me 报
+    // email 而 login 报 username（本仓漏回放，2026-12-15 CT replay 实锤）。
     /**
      * @param  array<string, mixed>  $saasUser
      * @param  array{id: string, username: string, display_name: string, role_code: string}  $user
@@ -409,7 +415,9 @@ final class AuthService
     {
         $this->directory->upsert(
             $user['id'],
-            self::presence(self::str($saasUser['email'] ?? null)) ?? $user['username'],
+            self::presence(self::str($saasUser['username'] ?? null))
+                ?? self::presence(self::str($saasUser['email'] ?? null))
+                ?? $user['username'],
             $user['display_name'],
             $user['role_code']
         );

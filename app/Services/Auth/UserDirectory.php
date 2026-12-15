@@ -29,6 +29,17 @@ final class UserDirectory
     /** @var array<string, string> user_id => saas refresh token（进程内） */
     private array $saasRefreshTokens = [];
 
+    // 2026-12-15 增补：持久层（artisan serve shared-nothing——类静态 per request
+    // 重建，纯内存目录 login 落地、/me 蒸发 → 401 unknown user，baseline STRUCT-RED
+    // 实锤）。注入时 upsert/refresh-token write-through + 查找 read-through；
+    // 不注入则纯内存（单测契约不变）。
+    private ?AuthStateStore $durable;
+
+    public function __construct(?AuthStateStore $durable = null)
+    {
+        $this->durable = $durable;
+    }
+
     /** @return array{id: string, username: string, display_name: string, role_code: string}|null */
     public function findByUsername(string $username): ?array
     {
@@ -108,16 +119,25 @@ final class UserDirectory
      */
     public function upsert(string $id, string $email, string $displayName, ?string $roleCode): array
     {
+        // 首写为准：内存 → 持久层双查（新进程读到前次 upsert 即复用）
         if (isset($this->upserted[$email])) {
             return $this->upserted[$email];
         }
+        $hit = $this->durable?->get('users', $email);
+        if (is_array($hit)) {
+            return $this->upserted[$email] = $hit;
+        }
 
-        return $this->upserted[$email] = [
+        $user = [
             'id' => $id,
             'username' => $email,
             'display_name' => $displayName,
             'role_code' => $roleCode !== null && trim($roleCode) !== '' ? $roleCode : 'viewer',
         ];
+        $this->upserted[$email] = $user;
+        $this->durable?->put('users', $email, $user);
+
+        return $user;
     }
 
     // per-user saas refresh token（rotate-once reload 用）：blank guard 镜像 rails
@@ -128,6 +148,7 @@ final class UserDirectory
             return;
         }
         $this->saasRefreshTokens[$userId] = $token;
+        $this->durable?->put('refresh-tokens', $userId, $token);
     }
 
     public function getSaasRefreshToken(string $userId): ?string
@@ -136,7 +157,8 @@ final class UserDirectory
             return null;
         }
 
-        return $this->saasRefreshTokens[$userId] ?? null;
+        return $this->saasRefreshTokens[$userId]
+            ?? $this->durable?->get('refresh-tokens', $userId) ?? null;
     }
 
     /**
@@ -147,6 +169,13 @@ final class UserDirectory
     {
         foreach ($this->upserted as $user) {
             if ($predicate($user)) {
+                return $user;
+            }
+        }
+
+        // 内存 miss → 持久层 read-through（新进程 readFirst 命中前次 upsert）
+        foreach ($this->durable?->all('users') ?? [] as $user) {
+            if (is_array($user) && $predicate($user)) {
                 return $user;
             }
         }

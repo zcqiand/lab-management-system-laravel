@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Exceptions\InvalidGrant;
 use App\Exceptions\UpstreamUnavailable;
 use App\Services\Auth\AuthService;
+use App\Services\Auth\AuthStateStore;
 use App\Services\Auth\JwtService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\FakeSaasAuth;
@@ -26,6 +27,9 @@ final class AuthFlowTest extends TestCase
     {
         parent::setUp();
         AuthService::reset();
+        // 持久层清盘（身份链真源落 storage/framework/auth-state，跨「进程」存活——
+        // 不清则前测的目录 upsert/快照串扰本测）
+        (new AuthStateStore)->clear();
         $this->svc = AuthService::instance();
         $this->svc->saasAuth = new FakeSaasAuth;
         $this->svc->saasMe = new FakeSaasMe;
@@ -34,6 +38,7 @@ final class AuthFlowTest extends TestCase
     protected function tearDown(): void
     {
         AuthService::reset();
+        (new AuthStateStore)->clear();
         parent::tearDown();
     }
 
@@ -189,6 +194,50 @@ final class AuthFlowTest extends TestCase
         $this->assertSame(3, substr_count($switchedBody['token'], '.') + 1);
         $claims = (new JwtService)->verify($switchedBody['token']);
         $this->assertSame($tid, $claims['tenant_id']);
+    }
+
+    // ==== 进程隔离回归（2026-12-15 baseline STRUCT-RED 实锤） ====
+    // php artisan serve / php -S 是 shared-nothing：类静态 per request 重建，
+    // AuthService::instance() 单例与目录/快照不跨请求——live 下 login 落的
+    // 目录 upsert 到 /me 时已蒸发 → 401 unknown user（CT auth-me/auth-write
+    // 实付，phpunit 单进程全绿掩盖）。reset() 模拟新进程（单例丢弃）；身份链
+    // 真源必须跨「新进程」可解析（AuthStateStore 持久层）。
+    #[Test]
+    public function login_identity_chain_survives_process_restart_me_and_switch_resolve(): void
+    {
+        $uuidUser = '00000000-0000-0000-0000-b00000000002';
+        $uuidTenant1 = '00000000-0000-0000-0000-000000000011';
+        $this->svc->saasAuth = new FakeSaasAuth(userLoginFn: fn (): array => [
+            'user' => ['id' => $uuidUser, 'username' => 'alice', 'email' => 'alice@saas.local'],
+            'availableTenants' => [
+                ['tenantId' => $uuidTenant1, 'roleIds' => ['admin'], 'status' => 'active'],
+            ],
+            'accessToken' => 'u-at', 'refreshToken' => 'u-rt',
+            'userId' => $uuidUser, 'currentTenantId' => null,
+        ]);
+
+        $response = $this->postJson('/api/auth/login', ['username' => 'alice', 'password' => 'pw-123']);
+
+        $response->assertOk();
+        $body = $response->json();
+
+        // 模拟新进程：单例丢弃（live 下每个请求都是新引擎态，目录/快照从零起步）
+        AuthService::reset();
+
+        $me = $this->getJson('/api/auth/me', $this->bearer($body['token']));
+        $me->assertOk();
+        $this->assertSame($uuidTenant1, $me->json('tenants.0.tenantId'));
+        // 5.120 家族裁定（CT 627/628 指纹）：me 报 saas username，不是 email——
+        // 目录 upsert 第二参兼作键与 username，username 首选、email 缺失才降级
+        // （email-first 曾让 me 报 email 而 login 报 username）
+        $this->assertSame('alice', $me->json('user.username'));
+
+        $switched = $this->postJson(
+            '/api/auth/switch-tenant',
+            ['tenantId' => $uuidTenant1],
+            $this->bearer($body['token'])
+        );
+        $switched->assertOk();
     }
 
     // ==== me / permissions / menus ====
