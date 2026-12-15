@@ -159,7 +159,7 @@ jobs:
       SAAS_TENANT_ID: "00000000-0000-0000-0000-000000000001"
       # fnReporter trace map 开关（CT ci.yml env 块镜像）
       TRACE_MAP: "1"
-      # 比对面：nextjs 声明序首位 = 比对基准 probes[0]；M06/M04 专测走 rules 通道
+      # 比对面：基准按名钉死 nextjs（REQ-2026-046 oracle，与声明序无关）；M06/M04 专测走 rules 通道
       CONTRACT_TARGETS: nextjs,laravel
       CONTRACT_RULES_TARGET: rules
     steps:
