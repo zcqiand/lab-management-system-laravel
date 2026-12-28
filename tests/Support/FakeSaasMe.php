@@ -34,11 +34,19 @@ final class FakeSaasMe extends SaasMeClient
             'sortOrder' => 1, 'children' => []],
     ];
 
+    // B 案 en 孪生树（2026-12-29 菜单 i18n 镜像波断言面）
+    public const SAAS_MENU_TREE_EN = [
+        ['id' => 'e0', 'code' => 'dash-en', 'title' => 'Dashboard', 'type' => 'page',
+            'sortOrder' => 1, 'children' => []],
+    ];
+
     private ?Closure $whoamiFn;
 
     private ?Closure $listMyTenantsFn;
 
     private ?Closure $listMyMenusFn;
+
+    private ?Closure $listMyMenusMapFn;
 
     private ?Closure $listPlatformTenantsFn;
 
@@ -46,11 +54,13 @@ final class FakeSaasMe extends SaasMeClient
         ?Closure $whoamiFn = null,
         ?Closure $listMyTenantsFn = null,
         ?Closure $listMyMenusFn = null,
+        ?Closure $listMyMenusMapFn = null,
         ?Closure $listPlatformTenantsFn = null
     ) {
         $this->whoamiFn = $whoamiFn;
         $this->listMyTenantsFn = $listMyTenantsFn;
         $this->listMyMenusFn = $listMyMenusFn;
+        $this->listMyMenusMapFn = $listMyMenusMapFn;
         $this->listPlatformTenantsFn = $listPlatformTenantsFn;
     }
 
@@ -91,6 +101,22 @@ final class FakeSaasMe extends SaasMeClient
         }
 
         return self::SAAS_MENU_TREE;
+    }
+
+    // B 案全量 Map 替身：缺省 base + en 孪生双键；单方法覆盖走 listMyMenusMapFn。
+    public function listMyMenusMap(string $saasAccessToken): array
+    {
+        if ($this->listMyMenusMapFn !== null) {
+            $fn = $this->listMyMenusMapFn;
+
+            /** @var array<string, list<array<string, mixed>>> */
+            return $fn($saasAccessToken);
+        }
+
+        return [
+            'lab-management' => self::SAAS_MENU_TREE,
+            'lab-management-en' => self::SAAS_MENU_TREE_EN,
+        ];
     }
 
     /** @return list<array<string, mixed>> */

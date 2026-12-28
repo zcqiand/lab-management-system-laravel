@@ -39,6 +39,9 @@ final class AuthService
     // lab 家族在 saas 注册的 appCode（seeds apps.json）
     public const LAB_APP_CODE = 'lab-management';
 
+    // B 案 en 孪生键（2026-12-29 菜单 i18n 镜像波，正典=lab-nextjs menu-snapshot.ts）
+    public const LAB_APP_CODE_EN = 'lab-management-en';
+
     public UserDirectory $directory;
 
     public SaasAuthClient $saasAuth;
@@ -290,15 +293,27 @@ final class AuthService
      * @param  array<string, mixed>  $claims
      * @return list<array<string, mixed>>
      */
-    public function menus(array $claims): array
+    public function menus(array $claims, string $appCode): array
     {
         $sub = self::str($claims['sub'] ?? null);
         $snapshot = $this->menuCache->get($sub);
-        if (! is_array($snapshot) || $snapshot === []) {
+        if (! is_array($snapshot) || ! is_array($snapshot[$appCode] ?? null)) {
             throw new MenusUnavailable("menu snapshot unavailable for user {$sub}; re-login to refresh");
         }
 
-        return $snapshot;
+        return $snapshot[$appCode];
+    }
+
+    // B 案 menus 选键：en/en- 前缀（大小写不敏感）→ en 孪生键；其余含 null/空串/乱值 → base。
+    public static function appCodeForLocale(?string $locale): string
+    {
+        $norm = trim((string) $locale);
+        $norm = mb_strtolower($norm);
+        if ($norm === 'en' || str_starts_with($norm, 'en-')) {
+            return self::LAB_APP_CODE_EN;
+        }
+
+        return self::LAB_APP_CODE;
     }
 
     /** @return array<string, list<string>> */
@@ -663,8 +678,13 @@ final class AuthService
         }
 
         try {
-            $snapshot = $this->saasMe->listMyMenus($saasAccessToken, self::LAB_APP_CODE);
-            $this->menuCache->put($userId, $this->menuMapper->map($snapshot));
+            $map = $this->saasMe->listMyMenusMap($saasAccessToken);
+            // B 案双键落缓存：saas 侧缺键如实存空树（en 请求命中空树=200 [] as-hit），
+            // 不跨键 fallback——正典口径（lab-nextjs menu-snapshot.ts）
+            $this->menuCache->put($userId, [
+                self::LAB_APP_CODE => $this->menuMapper->map($map[self::LAB_APP_CODE] ?? []),
+                self::LAB_APP_CODE_EN => $this->menuMapper->map($map[self::LAB_APP_CODE_EN] ?? []),
+            ]);
         } catch (Throwable $e) {
             Log::warning("menu snapshot fetch failed for user {$userId}: {$e->getMessage()}");
         }

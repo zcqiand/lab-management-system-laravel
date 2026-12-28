@@ -46,17 +46,31 @@ class SaasMeClient
         return is_array($json) ? $json : [];
     }
 
-    // saas /me/menus 返 Map<appCode, List<EffectiveMenuNode>>，按 appCode 取子树。
+    // B 案镜像波（2026-12-29，正典=lab-nextjs menu-snapshot.ts）：无参拉全量
+    // Map<appCode, tree>，出站不带 ?appCode=，双键由调用方落缓存。
+    //
+    // @return array<string, list<array<string, mixed>>>
+    public function listMyMenusMap(string $saasAccessToken): array
+    {
+        $map = $this->getJson('/api/v1/me/menus', $saasAccessToken);
+        if (! is_array($map)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($map as $appCode => $tree) {
+            $result[(string) $appCode] = is_array($tree) ? $tree : [];
+        }
+
+        return $result;
+    }
+
+    // saas /me/menus 按 appCode 取子树（委托全量 map，旧签名保留镜像正典 ListMyMenusAsync 形）。
     //
     // @return list<array<string, mixed>>
     public function listMyMenus(string $saasAccessToken, string $appCode): array
     {
-        $map = $this->getJson('/api/v1/me/menus', $saasAccessToken);
-        if (! is_array($map) || $map === []) {
-            return [];
-        }
-
-        $subtree = $map[$appCode] ?? [];
+        $subtree = $this->listMyMenusMap($saasAccessToken)[$appCode] ?? [];
 
         return is_array($subtree) ? $subtree : [];
     }

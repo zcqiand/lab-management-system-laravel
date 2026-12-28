@@ -24,7 +24,24 @@ final class AuthController extends Controller
 
     public function getMenus(Request $request): JsonResponse
     {
-        return $this->renderCamel($this->service()->menus($this->claims($request)));
+        // B 案镜像波（2026-12-29，正典=lab-nextjs menus route）：Accept-Language 首
+        // 主子标签 → appCodeForLocale 挑键；无头/乱值回退 base 键。响应形状不变。
+        $appCode = self::menusAppCodeFrom($request->headers->get('Accept-Language'));
+
+        return $this->renderCamel($this->service()->menus($this->claims($request), $appCode));
+    }
+
+    // Accept-Language 首主子标签（逗号切首段 → 分号截 → trim → 按 - 截主子标签）
+    // → AuthService::appCodeForLocale；无头/空白回退 base 键（正典镜像）。
+    public static function menusAppCodeFrom(?string $header): string
+    {
+        if ($header === null || trim($header) === '') {
+            return AuthService::appCodeForLocale(null);
+        }
+
+        $head = trim(explode(';', trim(explode(',', $header)[0]))[0]);
+
+        return AuthService::appCodeForLocale(explode('-', $head)[0]);
     }
 
     public function getPermissions(Request $request): JsonResponse

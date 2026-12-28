@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Exceptions\InvalidGrant;
 use App\Exceptions\UpstreamUnavailable;
+use App\Http\Controllers\AuthController;
 use App\Services\Auth\AuthService;
 use App\Services\Auth\AuthStateStore;
 use App\Services\Auth\JwtService;
@@ -290,7 +291,12 @@ final class AuthFlowTest extends TestCase
     {
         $this->loginAlice();
 
-        $response = $this->getJson('/api/auth/menus', $this->bearer($this->accessToken('USER-A')));
+        // 显式 zh 头（Symfony Request::create 恒合成 en-us 默认头——B 案 en 键会正确
+        // 命中孪生树，真·无头由静态断言钉住）
+        $response = $this->getJson('/api/auth/menus', [
+            ...$this->bearer($this->accessToken('USER-A')),
+            'Accept-Language' => 'zh-CN',
+        ]);
 
         $response->assertOk();
         $tree = $response->json();
@@ -300,6 +306,97 @@ final class AuthFlowTest extends TestCase
         $child = $tree[1]['children'][0];
         $this->assertSame('summary', $child['label']);
         $this->assertSame('resource', $tree[1]['icon']);
+    }
+
+    // ==== B 案镜像波（2026-12-29，正典=lab-nextjs menu-snapshot.ts / menus route） ====
+
+    #[Test]
+    public function app_code_for_locale_maps_en_family_to_en_twin_key(): void
+    {
+        $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthService::appCodeForLocale('en'));
+        $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthService::appCodeForLocale('en-US'));
+        $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthService::appCodeForLocale('EN-GB'));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale('zh-CN'));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale('ja'));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale('garbage'));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale(null));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale(''));
+        // 控制器头解析（静态直测）：真·无头由本断言钉住——Symfony 测试客户端
+        // Request::create 恒合成 accept-language: en-us,en;q=0.5，Feature 级「无头」不可达
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthController::menusAppCodeFrom(null));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthController::menusAppCodeFrom(''));
+        $this->assertSame(AuthService::LAB_APP_CODE, AuthController::menusAppCodeFrom('zh-CN,zh;q=0.9'));
+        $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthController::menusAppCodeFrom('en-US,en;q=0.9'));
+    }
+
+    #[Test]
+    public function menus_with_accept_language_en_returns_en_tree(): void
+    {
+        $this->loginAlice();
+
+        $response = $this->getJson('/api/auth/menus', [
+            ...$this->bearer($this->accessToken('USER-A')),
+            'Accept-Language' => 'en-US,en;q=0.9',
+        ]);
+
+        $response->assertOk();
+        $tree = $response->json();
+        $this->assertSame(['e0'], array_column($tree, 'id'));
+        $this->assertSame('Dashboard', $tree[0]['label']);
+    }
+
+    #[Test]
+    public function menus_with_zh_accept_language_falls_back_to_base_tree(): void
+    {
+        // 正典：非 en 头 → base 键。真·无头由 app_code_for_locale / menusAppCodeFrom
+        // 静态断言钉住——Symfony Request::create 恒合成 accept-language 头，
+        // Feature 级「无头」不可达（探针 _work/probe_menus.php 实锤 en-us,en;q=0.5）
+        $this->loginAlice();
+
+        $response = $this->getJson('/api/auth/menus', [
+            ...$this->bearer($this->accessToken('USER-A')),
+            'Accept-Language' => 'zh-CN,zh;q=0.9',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame(['m0', 'm1'], array_column($response->json(), 'id'));
+    }
+
+    #[Test]
+    public function menus_missing_en_key_is_503_not_cross_key_fallback(): void
+    {
+        // 镜像 springboot 正典：直塞缓存只灌 base 键（绕 cacheMenus 双键补空）——
+        // 快照键缺失=miss 503，绝不回退 base 树
+        $this->loginAlice();
+        $this->svc->menuCache->put('USER-A', [
+            AuthService::LAB_APP_CODE => [['id' => 'm0', 'label' => '合同', 'icon' => 'file']],
+        ]);
+
+        $response = $this->getJson('/api/auth/menus', [
+            ...$this->bearer($this->accessToken('USER-A')),
+            'Accept-Language' => 'en-US',
+        ]);
+
+        $response->assertStatus(503);
+        $this->assertSame('MENUS_UNAVAILABLE', $response->json('code'));
+    }
+
+    #[Test]
+    public function menus_saas_en_key_missing_returns_empty_en_tree_as_hit(): void
+    {
+        // cacheMenus 对 saas 缺键如实存空树：en 请求命中空树返 200 []，不跨键回退
+        $this->svc->saasMe = new FakeSaasMe(
+            listMyMenusMapFn: fn (): array => [AuthService::LAB_APP_CODE => FakeSaasMe::SAAS_MENU_TREE],
+        );
+        $this->loginAlice();
+
+        $response = $this->getJson('/api/auth/menus', [
+            ...$this->bearer($this->accessToken('USER-A')),
+            'Accept-Language' => 'en-US',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame([], $response->json());
     }
 
     // ==== refresh（rotate-once + 快照回填） ====
