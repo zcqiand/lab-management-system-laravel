@@ -31,8 +31,10 @@ final class AuthController extends Controller
         return $this->renderCamel($this->service()->menus($this->claims($request), $appCode));
     }
 
-    // Accept-Language 首主子标签（逗号切首段 → 分号截 → trim → 按 - 截主子标签）
+    // Accept-Language 首段（逗号切首段 → 分号截 → trim）全标签透传
     // → AuthService::appCodeForLocale；无头/空白回退 base 键（正典镜像）。
+    // 五语补全（2026-12-31）：删「按 - 截主子标签」——zh-TW 被截成 zh 则 tw 键永远
+    // 选不中（第二处伤实付指纹）。
     public static function menusAppCodeFrom(?string $header): string
     {
         if ($header === null || trim($header) === '') {
@@ -41,7 +43,7 @@ final class AuthController extends Controller
 
         $head = trim(explode(';', trim(explode(',', $header)[0]))[0]);
 
-        return AuthService::appCodeForLocale(explode('-', $head)[0]);
+        return AuthService::appCodeForLocale($head);
     }
 
     public function getPermissions(Request $request): JsonResponse

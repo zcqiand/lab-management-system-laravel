@@ -42,6 +42,16 @@ final class AuthService
     // B 案 en 孪生键（2026-12-29 菜单 i18n 镜像波，正典=lab-nextjs menu-snapshot.ts）
     public const LAB_APP_CODE_EN = 'lab-management-en';
 
+    // B 案五语补全（2026-12-31，ja/tw/de/es 空菜单实付）：saas per-locale 孪生键全集。
+    // 新语言进家族须三处同批：saas client 注册、本清单、appCodeForLocale。
+    public const PER_LOCALE_APP_CODES = [
+        'lab-management-tw',
+        self::LAB_APP_CODE_EN,
+        'lab-management-ja',
+        'lab-management-de',
+        'lab-management-es',
+    ];
+
     public UserDirectory $directory;
 
     public SaasAuthClient $saasAuth;
@@ -304,13 +314,28 @@ final class AuthService
         return $snapshot[$appCode];
     }
 
-    // B 案 menus 选键：en/en- 前缀（大小写不敏感）→ en 孪生键；其余含 null/空串/乱值 → base。
+    // B 案 menus 选键（2026-12-31 五语补全，正典=springboot MenuSnapshotCache 逐字镜像）：
+    // 全标签入参（"zh-TW"/"ja-JP"），调用方勿再截首主子标签。en/ja/de/es 族（含子标签，
+    // 大小写不敏感）→ 对应 per-locale 孪生键；zh 族拆分 zh-TW → -tw，zh/zh-CN（默认）→
+    // base；其余（含 null/空串/乱值）→ base。分工：语言租户孪生行管「有没有」（saas 侧
+    // 数据），Accept-Language 头管「取哪份」（本侧选键）——任一侧缺失都是如实空。
     public static function appCodeForLocale(?string $locale): string
     {
         $norm = trim((string) $locale);
         $norm = mb_strtolower($norm);
-        if ($norm === 'en' || str_starts_with($norm, 'en-')) {
-            return self::LAB_APP_CODE_EN;
+        if ($norm === '') {
+            return self::LAB_APP_CODE;
+        }
+
+        // zh 族拆分在前：zh-TW → -tw；zh/zh-CN/zh-HK 等其余 → base。
+        if ($norm === 'zh-tw' || str_starts_with($norm, 'zh-tw-')) {
+            return 'lab-management-tw';
+        }
+
+        foreach (['en', 'ja', 'de', 'es'] as $key) {
+            if ($norm === $key || str_starts_with($norm, $key.'-')) {
+                return 'lab-management-'.$key;
+            }
         }
 
         return self::LAB_APP_CODE;
@@ -679,12 +704,14 @@ final class AuthService
 
         try {
             $map = $this->saasMe->listMyMenusMap($saasAccessToken);
-            // B 案双键落缓存：saas 侧缺键如实存空树（en 请求命中空树=200 [] as-hit），
-            // 不跨键 fallback——正典口径（lab-nextjs menu-snapshot.ts）
-            $this->menuCache->put($userId, [
-                self::LAB_APP_CODE => $this->menuMapper->map($map[self::LAB_APP_CODE] ?? []),
-                self::LAB_APP_CODE_EN => $this->menuMapper->map($map[self::LAB_APP_CODE_EN] ?? []),
-            ]);
+            // B 案镜像落缓存：saas 侧缺键如实存空树（对应请求命中空树=200 [] as-hit），
+            // 不跨键 fallback——正典口径（lab-nextjs menu-snapshot.ts）。
+            // 五语补全（2026-12-31）：双键扩六键（base + 五 per-locale 孪生）。
+            $menusByAppCode = [];
+            foreach ([self::LAB_APP_CODE, ...self::PER_LOCALE_APP_CODES] as $appCode) {
+                $menusByAppCode[$appCode] = $this->menuMapper->map($map[$appCode] ?? []);
+            }
+            $this->menuCache->put($userId, $menusByAppCode);
         } catch (Throwable $e) {
             Log::warning("menu snapshot fetch failed for user {$userId}: {$e->getMessage()}");
         }

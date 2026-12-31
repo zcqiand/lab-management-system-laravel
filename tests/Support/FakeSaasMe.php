@@ -40,6 +40,12 @@ final class FakeSaasMe extends SaasMeClient
             'sortOrder' => 1, 'children' => []],
     ];
 
+    // B 案 ja 孪生树（2026-12-31 五语补全波断言面）
+    public const SAAS_MENU_TREE_JA = [
+        ['id' => 'j0', 'code' => 'dash-ja', 'title' => 'ダッシュボード', 'type' => 'page',
+            'sortOrder' => 1, 'children' => []],
+    ];
+
     private ?Closure $whoamiFn;
 
     private ?Closure $listMyTenantsFn;

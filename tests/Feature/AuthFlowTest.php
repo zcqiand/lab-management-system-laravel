@@ -317,7 +317,6 @@ final class AuthFlowTest extends TestCase
         $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthService::appCodeForLocale('en-US'));
         $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthService::appCodeForLocale('EN-GB'));
         $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale('zh-CN'));
-        $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale('ja'));
         $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale('garbage'));
         $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale(null));
         $this->assertSame(AuthService::LAB_APP_CODE, AuthService::appCodeForLocale(''));
@@ -327,6 +326,63 @@ final class AuthFlowTest extends TestCase
         $this->assertSame(AuthService::LAB_APP_CODE, AuthController::menusAppCodeFrom(''));
         $this->assertSame(AuthService::LAB_APP_CODE, AuthController::menusAppCodeFrom('zh-CN,zh;q=0.9'));
         $this->assertSame(AuthService::LAB_APP_CODE_EN, AuthController::menusAppCodeFrom('en-US,en;q=0.9'));
+    }
+
+    // ==== 五语补全（2026-12-31，ja/tw/de/es 空菜单实付；正典=springboot 7fc4f72 镜像） ====
+
+    #[Test]
+    public function app_code_for_locale_maps_five_locale_families_to_twin_keys(): void
+    {
+        // saas per-locale client 六语齐全（2026-12-28），原映射只接 en 腿 →
+        // ja/tw/de/es 族全部回 base = 空菜单。全标签入参（调用方勿截主子标签）。
+        $this->assertSame('lab-management-ja', AuthService::appCodeForLocale('ja'));
+        $this->assertSame('lab-management-ja', AuthService::appCodeForLocale('ja-JP'));
+        $this->assertSame('lab-management-ja', AuthService::appCodeForLocale('JA'));
+        $this->assertSame('lab-management-de', AuthService::appCodeForLocale('de'));
+        $this->assertSame('lab-management-de', AuthService::appCodeForLocale('de-DE'));
+        $this->assertSame('lab-management-es', AuthService::appCodeForLocale('es'));
+        $this->assertSame('lab-management-es', AuthService::appCodeForLocale('es-ES'));
+        // zh 族拆分：zh-TW → -tw 孪生键（zh/zh-CN 默认 base 已由上测钉住）
+        $this->assertSame('lab-management-tw', AuthService::appCodeForLocale('zh-TW'));
+        $this->assertSame('lab-management-tw', AuthService::appCodeForLocale('zh-tw'));
+        $this->assertSame('lab-management-tw', AuthService::appCodeForLocale('zh-tw-Hant'));
+    }
+
+    #[Test]
+    public function menus_app_code_from_passes_full_first_tag_to_app_code_for_locale(): void
+    {
+        // AL 头首段全标签透传——截首主子标签（zh-TW→zh）则 tw 键永远选不中（第二处伤）
+        $this->assertSame('lab-management-tw', AuthController::menusAppCodeFrom('zh-TW,zh;q=0.9'));
+        $this->assertSame('lab-management-ja', AuthController::menusAppCodeFrom('ja-JP,ja;q=0.9'));
+    }
+
+    #[Test]
+    public function cache_menus_fills_six_app_code_keys_ja_readable_twins_stay_empty(): void
+    {
+        // 六键落存（base + 五孪生）：saas 只回 -ja → ja 头读孪生树，其余键如实存空树
+        // （键缺失才是 miss，不跨键 fallback——正典口径）
+        $this->svc->saasMe = new FakeSaasMe(
+            listMyMenusMapFn: fn (): array => ['lab-management-ja' => FakeSaasMe::SAAS_MENU_TREE_JA],
+        );
+        $this->loginAlice();
+
+        $response = $this->getJson('/api/auth/menus', [
+            ...$this->bearer($this->accessToken('USER-A')),
+            'Accept-Language' => 'ja-JP,ja;q=0.9',
+        ]);
+
+        $response->assertOk();
+        $tree = $response->json();
+        $this->assertSame(['j0'], array_column($tree, 'id'));
+        $this->assertSame('ダッシュボード', $tree[0]['label']);
+
+        $snapshot = $this->svc->menuCache->get('USER-A');
+        $this->assertCount(6, $snapshot);
+        $this->assertSame([], $snapshot[AuthService::LAB_APP_CODE]);
+        $this->assertSame([], $snapshot['lab-management-tw']);
+        $this->assertSame([], $snapshot[AuthService::LAB_APP_CODE_EN]);
+        $this->assertSame([], $snapshot['lab-management-de']);
+        $this->assertSame([], $snapshot['lab-management-es']);
     }
 
     #[Test]
