@@ -15,6 +15,8 @@
 
 ## [Unreleased]
 
+- fix(deps): **composer.lock 腾讯镜像 dist.url 重烘——109 包全量换官方 GitHub zipball（2027-01-02，腾讯镜像 567 三连败+隔夜 14h 未自愈，人批 composer 镜像策略 A 案切 aliyun）**——根因：lock dist.url 烘死腾讯镜像 URL，composer install 直吃 lock 绝对 URL，镜像瘫=发版死锁。处置：①全局 composer config 切 aliyun（根修，未来 lock 重烘随 aliyun）；②composer.lock 109 包纯 URL 映射重烘（版本/reference/shasum 全不动；shasum 空=composer 跳校验零风险；来源分布 packagist 78 / aliyun 27 / GitHub zipball 兜底 4——symfony contracts 四包 packagist dist=null，用 lock reference 构造 api.github.com zipball HEAD 200 验证后收）；③终态全部 dist.url=官方上游（aliyun 元数据 dist.url 本指官方 zipball）；④vendor 全量重灌实测 109/109 下载通过；⑤ci.yml 零改动（composer install 直接用 lock URL）。兄弟仓同步清单：saas-identity-platform-laravel（同批同形状）。
+
 - **shared 5.147 分页 @doc 校准镜像（2027-01-01，shared 0888649）**：gen-shared regen
   生成物（op/model 描述注释面漂移，纯描述零线格式）；shared 侧通用 `Page<T>` 中性化 +
   切片域 8 op 语义落定见 shared CHANGELOG 正典条。
